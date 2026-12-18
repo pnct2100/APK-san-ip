@@ -29,10 +29,10 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.ConnectException
 import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.Socket
 import java.util.UUID
@@ -230,6 +230,7 @@ class LanScannerEngine(private val context: Context) {
 
     private suspend fun discoverOnvifMulticast(
         lanNetwork: Network?,
+        netInterface: NetworkInterface?,
         subnetPrefix: String
     ): Map<String, OnvifHit> = withContext(Dispatchers.IO) {
         val hits = mutableMapOf<String, OnvifHit>()
@@ -256,9 +257,13 @@ class LanScannerEngine(private val context: Context) {
                 </Envelope>
             """.trimIndent().toByteArray(Charsets.UTF_8)
 
-            DatagramSocket().use { socket ->
+            MulticastSocket().use { socket ->
                 runCatching { lanNetwork?.bindSocket(socket) }
+                if (netInterface != null) {
+                    runCatching { socket.networkInterface = netInterface }
+                }
                 socket.broadcast = true
+                socket.timeToLive = 4
                 socket.soTimeout = 300
                 val group = InetAddress.getByName("239.255.255.250")
                 socket.send(DatagramPacket(probeXml, probeXml.size, group, 3702))
@@ -314,14 +319,21 @@ class LanScannerEngine(private val context: Context) {
         val netInterface = resolveNetworkInterface(interfaceName, localIp)
 
         onProgress(0.05f, "Đang gửi gói tin ONVIF WS-Discovery trên $cleanPrefix.0/24...")
-        val onvifHits = discoverOnvifMulticast(lanNetwork, cleanPrefix)
+        val onvifHits = discoverOnvifMulticast(lanNetwork, netInterface, cleanPrefix)
 
         val discoveredMap = java.util.concurrent.ConcurrentHashMap<String, DiscoveredDevice>()
         val completedCount = AtomicInteger(0)
         val totalHosts = 254
-        val semaphore = Semaphore(48)
+        // 20 hosts x 5 ports = max 100 sockets concurrent so mobile Wi-Fi drivers don't drop ARP/SYN packets
+        val semaphore = Semaphore(20)
 
-        val livenessPorts = listOf(80, 443, 554, 8000)
+        val livenessPorts = listOf(
+            80 to 850,
+            554 to 800,
+            443 to 750,
+            8000 to 750,
+            37777 to 750
+        )
         val fullScanPorts = listOf(
             80 to "HTTP",
             443 to "HTTPS",
@@ -350,10 +362,10 @@ class LanScannerEngine(private val context: Context) {
                         var isAlive = onvif != null || isGateway || isPhone
                         var bestRtt = Long.MAX_VALUE
 
-                        // Stage 1: Fast liveness via TCP SYN (OPEN or ECONNREFUSED RST proves host exists on LAN)
-                        val stage1Results = livenessPorts.map { port ->
+                        // Stage 1: Probe primary HTTP/CCTV ports in parallel per host (~850ms max wait per batch)
+                        val stage1Results = livenessPorts.map { (port, timeout) ->
                             async {
-                                port to probeTcpLiveness(ip, port, timeoutMs = 240, lanNetwork = lanNetwork)
+                                port to probeTcpLiveness(ip, port, timeoutMs = timeout, lanNetwork = lanNetwork)
                             }
                         }.awaitAll()
 
@@ -366,7 +378,6 @@ class LanScannerEngine(private val context: Context) {
                                     if (result.rttMs < bestRtt) bestRtt = result.rttMs
                                 }
                                 is TcpProbeResult.RefusedAlive -> {
-                                    // Host actively replied TCP RST -> definitely online on the LAN!
                                     isAlive = true
                                     if (result.rttMs < bestRtt) bestRtt = result.rttMs
                                 }
@@ -374,15 +385,15 @@ class LanScannerEngine(private val context: Context) {
                             }
                         }
 
-                        // Stage 1b: If host drops TCP SYN (e.g. Windows Firewall), try interface-bound reachability & ICMP ping
+                        // Stage 1b: If TCP SYN dropped (e.g. firewall), check interface-bound reachability & ICMP ping
                         if (!isAlive) {
                             val start = System.nanoTime()
                             val reachable = runCatching {
                                 val addr = InetAddress.getByName(ip)
                                 if (netInterface != null) {
-                                    addr.isReachable(netInterface, 0, 220)
+                                    addr.isReachable(netInterface, 0, 350)
                                 } else {
-                                    addr.isReachable(220)
+                                    addr.isReachable(350)
                                 }
                             }.getOrDefault(false)
 
@@ -395,12 +406,12 @@ class LanScannerEngine(private val context: Context) {
                             }
                         }
 
-                        // Stage 2: Enrich confirmed alive hosts with all CCTV/Network service ports & HTTP banner
+                        // Stage 2: Enrich confirmed alive hosts with all CCTV/Network service ports & HTTP banner/title
                         if (isAlive) {
-                            val remainingPorts = fullScanPorts.filter { (port, _) -> port !in livenessPorts }
+                            val remainingPorts = fullScanPorts.filter { (port, _) -> port !in openPortMap }
                             val stage2Results = remainingPorts.map { (port, name) ->
                                 async {
-                                    val rtt = probeTcpPort(ip, port, timeoutMs = 280, lanNetwork = lanNetwork)
+                                    val rtt = probeTcpPort(ip, port, timeoutMs = 450, lanNetwork = lanNetwork)
                                     if (rtt >= 0) PortInfo(port, name, true) to rtt else null
                                 }
                             }.awaitAll().filterNotNull()
@@ -412,10 +423,11 @@ class LanScannerEngine(private val context: Context) {
 
                             val openPorts = openPortMap.values.sortedBy { it.port }
 
-                            val httpTitle = if (openPorts.any { it.port == 80 || it.port == 8080 }) {
-                                val p = if (openPorts.any { it.port == 80 }) 80 else 8080
-                                fetchHttpServerBanner(ip, p, lanNetwork)
-                            } else null
+                            val httpInfo = when {
+                                openPorts.any { it.port == 80 } -> fetchHttpFingerprint(ip, 80, lanNetwork)
+                                openPorts.any { it.port == 8080 } -> fetchHttpFingerprint(ip, 8080, lanNetwork)
+                                else -> null
+                            }
 
                             val hostname = runCatching {
                                 val addr = InetAddress.getByName(ip)
@@ -423,7 +435,12 @@ class LanScannerEngine(private val context: Context) {
                                 if (hostName != ip) hostName else null
                             }.getOrNull()
 
-                            val combinedHints = listOfNotNull(onvif?.vendorHint, httpTitle, hostname).joinToString(" ")
+                            val combinedHints = listOfNotNull(
+                                onvif?.vendorHint,
+                                httpInfo?.serverOrTitle,
+                                httpInfo?.bodySnippet,
+                                hostname
+                            ).joinToString(" ")
                             val vendor = detectVendorFromText(combinedHints) ?: onvif?.vendorHint
                             val category = classifyDevice(openPorts.map { it.port }, isGateway, onvif != null, combinedHints)
 
@@ -435,7 +452,7 @@ class LanScannerEngine(private val context: Context) {
                                 openPorts = openPorts,
                                 rttMs = if (bestRtt == Long.MAX_VALUE) 1L else bestRtt.coerceAtLeast(1L),
                                 onvifUrl = onvif?.xAddrs,
-                                httpTitle = httpTitle,
+                                httpTitle = httpInfo?.serverOrTitle,
                                 isGateway = isGateway,
                                 isThisPhone = isPhone
                             )
@@ -489,7 +506,7 @@ class LanScannerEngine(private val context: Context) {
         coroutineScope {
             targetPorts.map { (port, label) ->
                 async {
-                    val rtt = probeTcpPort(ip, port, timeoutMs = 450, lanNetwork = lanNetwork)
+                    val rtt = probeTcpPort(ip, port, timeoutMs = 600, lanNetwork = lanNetwork)
                     if (rtt >= 0) PortInfo(port, label, isOpen = true) else null
                 }
             }.awaitAll().filterNotNull().sortedBy { it.port }
@@ -573,26 +590,29 @@ class LanScannerEngine(private val context: Context) {
         }
     }
 
-    private fun fetchHttpServerBanner(ip: String, port: Int, lanNetwork: Network?): String? {
+    private data class HttpFingerprint(val serverOrTitle: String?, val bodySnippet: String)
+
+    private fun fetchHttpFingerprint(ip: String, port: Int, lanNetwork: Network?): HttpFingerprint? {
         return try {
             Socket().use { socket ->
                 if (lanNetwork != null) {
                     runCatching { lanNetwork.bindSocket(socket) }
                 }
-                socket.connect(InetSocketAddress(ip, port), 350)
-                socket.soTimeout = 450
+                socket.connect(InetSocketAddress(ip, port), 500)
+                socket.soTimeout = 600
                 val out = socket.getOutputStream()
-                out.write("HEAD / HTTP/1.0\r\nHost: $ip\r\n\r\n".toByteArray())
+                out.write("GET / HTTP/1.0\r\nHost: $ip\r\nConnection: close\r\n\r\n".toByteArray())
                 out.flush()
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-                var serverHeader: String? = null
-                repeat(8) {
-                    val line = reader.readLine() ?: return@repeat
-                    if (line.startsWith("Server:", ignoreCase = true)) {
-                        serverHeader = line.substringAfter(":").trim()
-                    }
-                }
-                serverHeader
+                val buf = CharArray(2500)
+                val readLen = reader.read(buf, 0, buf.size)
+                if (readLen <= 0) return null
+                val raw = String(buf, 0, readLen)
+                val serverHeader = Regex("(?im)^Server:\\s*(.+)$").find(raw)?.groupValues?.getOrNull(1)?.trim()
+                val authRealm = Regex("(?im)^WWW-Authenticate:.*realm=\"([^\"]+)\"").find(raw)?.groupValues?.getOrNull(1)?.trim()
+                val title = Regex("(?is)<title>\\s*([^<]+?)\\s*</title>").find(raw)?.groupValues?.getOrNull(1)?.trim()
+                val summary = serverHeader ?: title ?: authRealm
+                HttpFingerprint(serverOrTitle = summary, bodySnippet = raw.take(1600))
             }
         } catch (_: Exception) {
             null
@@ -611,7 +631,11 @@ class LanScannerEngine(private val context: Context) {
             return if (554 in ports && ("ipc" in lower || "camera" in lower)) DeviceCategory.CAMERA
             else DeviceCategory.NVR_DVR
         }
-        if (554 in ports || 8000 in ports || 8899 in ports || hasOnvif || "hikvision" in lower || "dahua" in lower || "imou" in lower || "ezviz" in lower) {
+        if (554 in ports || 8000 in ports || 8899 in ports || hasOnvif ||
+            "hikvision" in lower || "dahua" in lower || "kbvision" in lower ||
+            "imou" in lower || "ezviz" in lower || "web service" in lower ||
+            "netsurveillance" in lower || "ipc" in lower
+        ) {
             return DeviceCategory.CAMERA
         }
         if (5000 in ports || 22 in ports || 23 in ports || 443 in ports || 80 in ports || 8080 in ports) {
@@ -623,14 +647,22 @@ class LanScannerEngine(private val context: Context) {
     private fun detectVendorFromText(text: String): String? {
         val lower = text.lowercase()
         return when {
-            "hikvision" in lower || "app-webs" in lower || "dnvrs" in lower -> "Hikvision / HiLook"
-            "dahua" in lower || "dh-" in lower -> "Dahua / KBVision"
+            "hikvision" in lower || "app-webs" in lower || "dnvrs" in lower || "doc/page/login" in lower -> "Hikvision / HiLook"
+            "kbvision" in lower -> "KBVision"
+            "dahua" in lower || "dh-" in lower || "web service" in lower || "lechange" in lower -> "Dahua / KBVision"
             "imou" in lower -> "Imou"
             "ezviz" in lower -> "Ezviz"
             "uniview" in lower || "unv" in lower -> "Uniview (UNV)"
+            "netsurveillance" in lower || "xmeye" in lower -> "XMeye / NetSurveillance"
             "tp-link" in lower || "tplink" in lower -> "TP-Link"
             "mikrotik" in lower -> "MikroTik"
             "ruijie" in lower || "reyee" in lower -> "Ruijie / Reyee"
+            "tenda" in lower -> "Tenda"
+            "totolink" in lower -> "TOTOLINK"
+            "draytek" in lower -> "DrayTek"
+            "viettel" in lower -> "Viettel"
+            "vnpt" in lower -> "VNPT"
+            "fpt" in lower -> "FPT"
             "asus" in lower -> "ASUS"
             "huawei" in lower -> "Huawei"
             "zte" in lower -> "ZTE"

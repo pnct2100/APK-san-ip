@@ -309,12 +309,16 @@ fun DashboardLanScreen(
                     ) {
                         Text(
                             text = "Thông số mạng tại nhà khách",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (networkInfo.gatewayIp != "--") {
+                            Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = { openUrlInBrowser(context, "http://${networkInfo.gatewayIp}") },
-                                label = { Text("Mở Modem") },
+                                label = { Text("Mở Modem", maxLines = 1) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
