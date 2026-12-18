@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "SiteRecord": {
+      "title": "SiteRecord",
+      "description": "Customer site installation and network handover record created by a field technician.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer or site display name (1 to 80 characters)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Optional customer phone number (up to 30 characters)."
+        },
+        "address": {
+          "type": "string",
+          "description": "Optional installation address (up to 200 characters)."
+        },
+        "wifiSsid": {
+          "type": "string",
+          "description": "Optional customer WiFi SSID (up to 80 characters)."
+        },
+        "gatewayIp": {
+          "type": "string",
+          "description": "Optional router gateway IPv4 address (up to 45 characters)."
+        },
+        "wanIp": {
+          "type": "string",
+          "description": "Optional public WAN IP address (up to 45 characters)."
+        },
+        "deviceSummary": {
+          "type": "string",
+          "description": "Optional summary of discovered cameras, NVRs, and routers (up to 500 characters)."
+        },
+        "handoverNote": {
+          "type": "string",
+          "description": "Optional technician handover notes (up to 1000 characters)."
+        },
+        "completedChecklistCount": {
+          "type": "integer",
+          "description": "Number of completed commissioning checklist items (0 to 20)."
+        },
+        "totalChecklistCount": {
+          "type": "integer",
+          "description": "Total number of commissioning checklist items (1 to 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": [
+        "userId",
+        "customerName",
+        "completedChecklistCount",
+        "totalChecklistCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/siteRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/SiteRecord"
+      },
+      "description": "Per-technician private customer site installation records."
+    }
+  }
+}

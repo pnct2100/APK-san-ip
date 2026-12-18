@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">TechNet</string>
+    <string name="app_subtitle">Trợ lý Kỹ thuật Mạng &amp; CCTV</string>
+
+    <!-- Navigation -->
+    <string name="nav_lan">Quét LAN</string>
+    <string name="nav_wifi">WiFi</string>
+    <string name="nav_monitor">Giám sát</string>
+    <string name="nav_tools">Camera &amp; Tool</string>
+    <string name="nav_checklist">Bàn giao</string>
+
+    <!-- Common -->
+    <string name="action_scan_lan">Quét LAN &amp; ONVIF</string>
+    <string name="action_scanning">Đang quét...</string>
+    <string name="action_stop">Dừng</string>
+    <string name="action_copy">Sao chép</string>
+    <string name="action_copied">Đã sao chép</string>
+    <string name="action_open_web">Mở Web Admin</string>
+    <string name="action_ping">Ping IP</string>
+    <string name="action_scan_qr">Quét QR</string>
+    <string name="action_grant_permission">Cấp quyền</string>
+    <string name="action_refresh">Làm mới</string>
+    <string name="action_share_report">Chia sẻ biên bản</string>
+    <string name="action_reset">Đặt lại</string>
+    <string name="action_test_rtsp">Kiểm tra RTSP</string>
+    <string name="action_port_scan">Quét Port</string>
+
+    <!-- Errors & Empty states -->
+    <string name="no_wifi_connected">Chưa kết nối WiFi hoặc mạng LAN</string>
+    <string name="permission_location_rationale">Android yêu cầu quyền Vị trí / Thiết bị WiFi lân cận để đọc tên WiFi (SSID) và quét các điểm phát xung quanh.</string>
+    <string name="permission_camera_rationale">Cần quyền Camera để quét mã QR WiFi, tem Serial/UID camera và đầu ghi.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "TechNet",
+  "description": "Ứng dụng kỹ thuật hiện trường hỗ trợ quét mạng LAN, cài đặt camera/đầu ghi, phân tích WiFi, quét mã QR và giám sát mạng tại nhà khách hàng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
