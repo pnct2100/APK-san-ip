@@ -27,7 +27,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Router
@@ -52,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +67,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.GitHubUpdateChecker
+import com.example.data.GitHubUpdateState
+import com.example.data.GitHubUpdateStatus
 import com.example.data.InAppUpdateState
 import com.example.data.PlayUpdateController
 import com.example.data.UpdateStatus
@@ -83,6 +89,8 @@ fun ChecklistScreen(
     items: List<ChecklistItemState>,
     handoverNote: String,
     updateState: InAppUpdateState = InAppUpdateState(),
+    githubRepo: String = "",
+    githubUpdateState: GitHubUpdateState = GitHubUpdateState(),
     userEmail: String? = null,
     siteRecordsState: SiteRecordsUiState = SiteRecordsUiState.Loading,
     isSavingRecord: Boolean = false,
@@ -105,6 +113,8 @@ fun ChecklistScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _, onSaved -> onSaved() },
     onDeleteSiteRecord: (String) -> Unit = {},
     onSignOut: () -> Unit = {},
+    onGithubRepoChange: (String) -> Unit = {},
+    onCheckGithubUpdate: (String) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onStartAvailableUpdate: () -> Unit = {},
     onCompleteDownloadedUpdate: () -> Unit = {},
@@ -113,6 +123,13 @@ fun ChecklistScreen(
     val context = LocalContext.current
     val doneCount = items.count { it.isDone }
     val progress = if (items.isEmpty()) 0f else doneCount.toFloat() / items.size.toFloat()
+
+    var repoInput by remember { mutableStateOf(githubRepo) }
+    LaunchedEffect(githubRepo) {
+        if (repoInput.isBlank() && githubRepo.isNotBlank()) {
+            repoInput = githubRepo
+        }
+    }
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var recordPendingDelete by remember { mutableStateOf<SiteRecord?>(null) }
@@ -481,6 +498,97 @@ fun ChecklistScreen(
                             },
                             onRequestDelete = { recordPendingDelete = record }
                         )
+                    }
+                }
+            }
+        }
+
+        // Free GitHub Releases Update Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.NewReleases,
+                            contentDescription = null,
+                            tint = EmeraldOk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Cập nhật miễn phí (GitHub Releases)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+
+                    Text(
+                        text = githubUpdateState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (githubUpdateState.status) {
+                            GitHubUpdateStatus.AVAILABLE -> EmeraldOk
+                            GitHubUpdateStatus.ERROR -> CoralError
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+
+                    OutlinedTextField(
+                        value = repoInput,
+                        onValueChange = {
+                            repoInput = it
+                            onGithubRepoChange(it)
+                        },
+                        label = { Text("Kho GitHub (vd: user/TechNet hoặc link GitHub)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_repo_input")
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilledTonalButton(
+                            onClick = { onCheckGithubUpdate(repoInput) },
+                            enabled = githubUpdateState.status != GitHubUpdateStatus.CHECKING,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("check_github_update_button")
+                        ) {
+                            Text(
+                                if (githubUpdateState.status == GitHubUpdateStatus.CHECKING) "Đang kiểm tra..."
+                                else "Kiểm tra GitHub"
+                            )
+                        }
+
+                        val downloadUrl = githubUpdateState.downloadUrl
+                        if (githubUpdateState.status == GitHubUpdateStatus.AVAILABLE && !downloadUrl.isNullOrBlank()) {
+                            Button(
+                                onClick = { GitHubUpdateChecker.openDownloadUrl(context, downloadUrl) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("download_github_apk_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Tải APK ${githubUpdateState.latestTag ?: ""}")
+                            }
+                        }
                     }
                 }
             }

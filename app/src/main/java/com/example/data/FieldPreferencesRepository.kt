@@ -22,6 +22,7 @@ class FieldPreferencesRepository(private val context: Context) {
         val LAST_PING_HOST = stringPreferencesKey("last_ping_host")
         val CHECKLIST_JSON = stringPreferencesKey("checklist_json")
         val HANDOVER_NOTE = stringPreferencesKey("handover_note")
+        val GITHUB_REPO = stringPreferencesKey("github_repo")
     }
 
     val isDarkTheme: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -34,6 +35,10 @@ class FieldPreferencesRepository(private val context: Context) {
 
     val handoverNote: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.HANDOVER_NOTE] ?: ""
+    }
+
+    val githubRepo: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.GITHUB_REPO] ?: ""
     }
 
     val checklistItems: Flow<List<ChecklistItemState>> = context.dataStore.data.map { prefs ->
@@ -56,6 +61,10 @@ class FieldPreferencesRepository(private val context: Context) {
 
     suspend fun setHandoverNote(note: String) {
         context.dataStore.edit { it[Keys.HANDOVER_NOTE] = note }
+    }
+
+    suspend fun setGithubRepo(repo: String) {
+        context.dataStore.edit { it[Keys.GITHUB_REPO] = repo }
     }
 
     suspend fun toggleChecklistItem(id: String) {

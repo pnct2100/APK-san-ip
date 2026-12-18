@@ -208,6 +208,8 @@ private fun AuthenticatedTechNetShell(
     val lastQrResult by viewModel.lastQrResult.collectAsStateWithLifecycle()
     val checklistItems by viewModel.checklistItems.collectAsStateWithLifecycle()
     val handoverNote by viewModel.handoverNote.collectAsStateWithLifecycle()
+    val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
+    val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
 
     val siteRecordsState by siteRecordsViewModel.recordsState.collectAsStateWithLifecycle()
     val isSavingRecord by siteRecordsViewModel.isSaving.collectAsStateWithLifecycle()
@@ -422,6 +424,8 @@ private fun AuthenticatedTechNetShell(
                                 items = checklistItems,
                                 handoverNote = handoverNote,
                                 updateState = updateState,
+                                githubRepo = githubRepo,
+                                githubUpdateState = githubUpdateState,
                                 userEmail = userEmail,
                                 siteRecordsState = siteRecordsState,
                                 isSavingRecord = isSavingRecord,
@@ -450,6 +454,8 @@ private fun AuthenticatedTechNetShell(
                                 onSignOut = {
                                     signOutFromGoogle(credentialManager, scope)
                                 },
+                                onGithubRepoChange = viewModel::updateGithubRepo,
+                                onCheckGithubUpdate = { repo -> viewModel.checkGitHubUpdate(repo) },
                                 onCheckForUpdates = onCheckForUpdates,
                                 onStartAvailableUpdate = onStartAvailableUpdate,
                                 onCompleteDownloadedUpdate = onCompleteDownloadedUpdate

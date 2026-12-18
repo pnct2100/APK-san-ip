@@ -1,11 +1,13 @@
 package com.example
 
+import com.example.data.GitHubUpdateChecker
 import com.example.data.LanScannerEngine
 import com.example.data.QrPayloadParser
 import com.example.model.CameraBrand
 import com.example.model.QrContentType
 import com.example.ui.StorageCalcState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,5 +66,18 @@ class TechNetLogicTest {
         assertNull(LanScannerEngine.normalizeSubnetPrefix("192.168"))
         assertNull(LanScannerEngine.normalizeSubnetPrefix("192.168.999"))
         assertNull(LanScannerEngine.normalizeSubnetPrefix("abc.def.ghi"))
+    }
+
+    @Test
+    fun githubUpdateChecker_normalizesSlugAndComparesVersions() {
+        assertEquals("user/TechNet", GitHubUpdateChecker.normalizeRepoSlug("user/TechNet"))
+        assertEquals("user/TechNet", GitHubUpdateChecker.normalizeRepoSlug("https://github.com/user/TechNet.git"))
+        assertEquals("user/TechNet", GitHubUpdateChecker.normalizeRepoSlug("https://github.com/user/TechNet/releases"))
+        assertNull(GitHubUpdateChecker.normalizeRepoSlug("only-owner"))
+
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v3.1", "3.0"))
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("4.0.0", "3.0"))
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v3.0", "3.0"))
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v2.5", "3.0"))
     }
 }

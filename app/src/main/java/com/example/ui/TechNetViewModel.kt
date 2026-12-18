@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FieldPreferencesRepository
+import com.example.data.GitHubUpdateChecker
+import com.example.data.GitHubUpdateState
+import com.example.data.GitHubUpdateStatus
 import com.example.data.LanScannerEngine
 import com.example.data.NetworkMonitorEngine
 import com.example.data.QrPayloadParser
@@ -101,6 +104,7 @@ class TechNetViewModel @JvmOverloads constructor(
     private val lanEngine = LanScannerEngine(application)
     private val wifiEngine = WifiAnalyzerEngine(application)
     private val monitorEngine = NetworkMonitorEngine { lanEngine.findLanNetwork() }
+    private val githubChecker = GitHubUpdateChecker()
 
     val isDarkTheme: StateFlow<Boolean> = prefsRepo.isDarkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
@@ -110,6 +114,12 @@ class TechNetViewModel @JvmOverloads constructor(
 
     val handoverNote: StateFlow<String> = prefsRepo.handoverNote
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val githubRepo: StateFlow<String> = prefsRepo.githubRepo
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    private val _githubUpdateState = MutableStateFlow(GitHubUpdateState())
+    val githubUpdateState: StateFlow<GitHubUpdateState> = _githubUpdateState.asStateFlow()
 
     private val _networkInfo = MutableStateFlow(lanEngine.getActiveNetworkInfo())
     val networkInfo: StateFlow<ActiveNetworkInfo> = _networkInfo.asStateFlow()
@@ -531,6 +541,27 @@ class TechNetViewModel @JvmOverloads constructor(
 
     fun resetChecklist() {
         viewModelScope.launch { prefsRepo.resetChecklist() }
+    }
+
+    fun updateGithubRepo(repo: String) {
+        viewModelScope.launch {
+            prefsRepo.setGithubRepo(repo.trim())
+        }
+    }
+
+    fun checkGitHubUpdate(overrideRepo: String? = null) {
+        val target = (overrideRepo ?: githubRepo.value).trim()
+        val normalized = GitHubUpdateChecker.normalizeRepoSlug(target)
+        if (normalized != null && normalized != githubRepo.value) {
+            viewModelScope.launch { prefsRepo.setGithubRepo(normalized) }
+        }
+        viewModelScope.launch {
+            _githubUpdateState.value = GitHubUpdateState(
+                status = GitHubUpdateStatus.CHECKING,
+                message = "Đang kiểm tra bản phát hành mới trên GitHub..."
+            )
+            _githubUpdateState.value = githubChecker.checkLatestRelease(target)
+        }
     }
 
     fun buildHandoverReportText(): String {
