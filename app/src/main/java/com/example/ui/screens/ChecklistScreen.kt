@@ -384,7 +384,7 @@ fun ChecklistScreen(
                             val report = buildShareReport()
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Biên bản bàn giao kỹ thuật TechNet")
+                                putExtra(Intent.EXTRA_SUBJECT, "Biên bản bàn giao kỹ thuật LTP TechNet")
                                 putExtra(Intent.EXTRA_TEXT, report)
                             }
                             context.startActivity(Intent.createChooser(sendIntent, "Gửi biên bản nghiệm thu"))

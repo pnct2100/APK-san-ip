@@ -303,7 +303,7 @@ fun AuthScreen(
                     modifier = Modifier.padding(22.dp)
                 ) {
                     Text(
-                        text = "TechNet Field",
+                        text = "LTP TechNet",
                         style = MaterialTheme.typography.headlineMedium
                     )
                     Text(

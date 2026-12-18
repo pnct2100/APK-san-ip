@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.DeviceBrandKey
+import com.example.data.DeviceBrandRegistry
 import com.example.data.GitHubUpdateChecker
 import com.example.data.LanScannerEngine
 import com.example.data.QrPayloadParser
@@ -79,5 +81,14 @@ class TechNetLogicTest {
         assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("4.0.0", "3.0"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v3.0", "3.0"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v2.5", "3.0"))
+    }
+
+    @Test
+    fun deviceBrandRegistry_identifiesCameraAndWifiVendorsByTextAndMac() {
+        assertEquals(DeviceBrandKey.DAHUA, DeviceBrandRegistry.resolveBrand(textHint = "<title>WEB SERVICE</title>"))
+        assertEquals(DeviceBrandKey.HIKVISION, DeviceBrandRegistry.resolveBrand(macAddress = "44:19:b6:11:22:33"))
+        assertEquals(DeviceBrandKey.TPLINK, DeviceBrandRegistry.resolveBrand(macAddress = "50:c7:bf:aa:bb:cc"))
+        assertEquals(DeviceBrandKey.VIETTEL, DeviceBrandRegistry.resolveBrand(ssid = "Viettel_5G_PhongKhach"))
+        assertEquals(DeviceBrandKey.RUIJIE, DeviceBrandRegistry.resolveBrand(macAddress = "58:69:6c:01:02:03"))
     }
 }

@@ -86,6 +86,7 @@ import com.example.model.DeviceCategory
 import com.example.model.DiscoveredDevice
 import com.example.model.PortInfo
 import com.example.ui.DeviceFilter
+import com.example.ui.components.DeviceBrandBadge
 import com.example.ui.components.MonospaceMetricTile
 import com.example.ui.components.PermissionBannerCard
 import com.example.ui.components.copyToClipboard
@@ -190,7 +191,7 @@ fun DashboardLanScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "TechNet Field",
+                                text = "LTP TechNet",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
@@ -617,9 +618,16 @@ fun DashboardLanScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    DeviceBrandBadge(
+                        vendorHint = device.vendorHint,
+                        macAddress = device.macAddress,
+                        category = device.category,
+                        isThisPhone = device.isThisPhone,
+                        size = 46.dp
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = device.ip,
@@ -649,7 +657,7 @@ fun DashboardLanScreen(
                     }
                 }
 
-                if (!device.httpTitle.isNullOrBlank() || !device.hostname.isNullOrBlank() || !device.onvifUrl.isNullOrBlank()) {
+                if (!device.macAddress.isNullOrBlank() || !device.httpTitle.isNullOrBlank() || !device.hostname.isNullOrBlank() || !device.onvifUrl.isNullOrBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(12.dp),
@@ -659,6 +667,12 @@ fun DashboardLanScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            device.macAddress?.takeIf { it.isNotBlank() }?.let {
+                                Text(
+                                    text = "MAC: $it",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily)
+                                )
+                            }
                             device.hostname?.let {
                                 Text("Hostname: $it", style = MaterialTheme.typography.bodySmall)
                             }
@@ -804,14 +818,6 @@ private fun DiscoveredDeviceCard(
     device: DiscoveredDevice,
     onClick: () -> Unit
 ) {
-    val (icon, badgeColor) = when (device.category) {
-        DeviceCategory.ROUTER -> Icons.Rounded.Router to EmeraldOk
-        DeviceCategory.CAMERA -> Icons.Rounded.Videocam to MaterialTheme.colorScheme.primary
-        DeviceCategory.NVR_DVR -> Icons.Rounded.Dns to AmberWarn
-        DeviceCategory.NETWORK_DEVICE -> Icons.Rounded.Wifi to MaterialTheme.colorScheme.secondary
-        DeviceCategory.UNKNOWN -> Icons.Rounded.Devices to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
@@ -828,20 +834,13 @@ private fun DiscoveredDeviceCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(badgeColor.copy(alpha = 0.16f))
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = device.category.labelVi,
-                    tint = badgeColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            DeviceBrandBadge(
+                vendorHint = device.vendorHint,
+                macAddress = device.macAddress,
+                category = device.category,
+                isThisPhone = device.isThisPhone,
+                size = 44.dp
+            )
 
             Spacer(Modifier.width(12.dp))
 

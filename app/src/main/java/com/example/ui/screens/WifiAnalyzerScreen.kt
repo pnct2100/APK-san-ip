@@ -49,6 +49,7 @@ import com.example.ui.components.ChannelCongestionChart
 import com.example.ui.components.MonospaceMetricTile
 import com.example.ui.components.PermissionBannerCard
 import com.example.ui.components.RssiSignalGauge
+import com.example.ui.components.WifiBrandBadge
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldOk
@@ -281,20 +282,13 @@ private fun WifiApCard(ap: WifiApInfo) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(signalColor.copy(alpha = 0.16f))
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Wifi,
-                    contentDescription = null,
-                    tint = signalColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            WifiBrandBadge(
+                ssid = ap.ssid,
+                bssid = ap.bssid,
+                vendorHint = ap.vendorHint,
+                signalColor = signalColor,
+                size = 42.dp
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -304,7 +298,15 @@ private fun WifiApCard(ap: WifiApInfo) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${ap.bssid} • ${ap.security}",
+                    text = buildString {
+                        if (!ap.vendorHint.isNullOrBlank()) {
+                            append(ap.vendorHint)
+                            append(" • ")
+                        }
+                        append(ap.bssid)
+                        append(" • ")
+                        append(ap.security)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

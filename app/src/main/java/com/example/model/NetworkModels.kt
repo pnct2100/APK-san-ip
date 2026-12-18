@@ -45,6 +45,7 @@ data class DiscoveredDevice(
     val rttMs: Long = 0L,
     val onvifUrl: String? = null,
     val httpTitle: String? = null,
+    val macAddress: String? = null,
     val isGateway: Boolean = false,
     val isThisPhone: Boolean = false
 ) {
@@ -69,7 +70,8 @@ data class WifiApInfo(
     val channel: Int,
     val bandLabel: String,
     val security: String,
-    val channelWidthMhz: Int
+    val channelWidthMhz: Int,
+    val vendorHint: String? = null
 )
 
 data class ChannelCongestion(

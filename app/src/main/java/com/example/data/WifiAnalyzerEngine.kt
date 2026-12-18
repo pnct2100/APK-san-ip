@@ -77,15 +77,21 @@ class WifiAnalyzerEngine(private val context: Context) {
                     ScanResult.CHANNEL_WIDTH_160MHZ -> 160
                     else -> 20
                 }
+                val bssid = res.BSSID ?: "--"
+                val vendorHint = DeviceBrandRegistry.resolveBrand(
+                    macAddress = bssid,
+                    ssid = ssid
+                )?.displayName
                 WifiApInfo(
                     ssid = ssid,
-                    bssid = res.BSSID ?: "--",
+                    bssid = bssid,
                     rssiDbm = res.level,
                     frequencyMhz = res.frequency,
                     channel = LanScannerEngine.frequencyToChannel(res.frequency),
                     bandLabel = band,
                     security = parseSecurity(res.capabilities),
-                    channelWidthMhz = width
+                    channelWidthMhz = width,
+                    vendorHint = vendorHint
                 )
             }
             .sortedByDescending { it.rssiDbm }

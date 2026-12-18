@@ -498,10 +498,40 @@ class LanScannerEngine(private val context: Context) {
             jobs.awaitAll()
         }
 
-        // Stage 3: Check kernel ARP/neighbor cache for Layer-2 hosts that ignored TCP/ICMP probes
-        val neighborIps = readLanNeighborIps(cleanPrefix, netInterface?.name ?: interfaceName)
-        for (ip in neighborIps) {
+        // Stage 3: Read kernel ARP/neighbor MAC table to both attach MAC OUIs and catch silent Layer-2 hosts
+        val neighborMacs = readLanNeighborMacs(cleanPrefix, netInterface?.name ?: interfaceName)
+
+        // Attach MAC addresses & enrich brand/category for Stage 1+2 discovered devices
+        for ((ip, existing) in discoveredMap.entries) {
+            val mac = existing.macAddress ?: neighborMacs[ip]?.takeIf { it.isNotBlank() }
+            if (mac != null) {
+                val resolvedVendor = existing.vendorHint
+                    ?: DeviceBrandRegistry.lookupBrandByMac(mac)?.displayName
+                val enrichedCategory = if (existing.category == DeviceCategory.UNKNOWN || existing.category == DeviceCategory.NETWORK_DEVICE) {
+                    val brandKey = DeviceBrandRegistry.resolveBrand(resolvedVendor, mac)
+                    if (brandKey in setOf(
+                            DeviceBrandKey.HIKVISION,
+                            DeviceBrandKey.DAHUA,
+                            DeviceBrandKey.KBVISION,
+                            DeviceBrandKey.IMOU,
+                            DeviceBrandKey.EZVIZ,
+                            DeviceBrandKey.UNIVIEW,
+                            DeviceBrandKey.XMEYE,
+                            DeviceBrandKey.YOOSEE
+                        )
+                    ) DeviceCategory.CAMERA else existing.category
+                } else existing.category
+                discoveredMap[ip] = existing.copy(
+                    macAddress = mac,
+                    vendorHint = resolvedVendor,
+                    category = enrichedCategory
+                )
+            }
+        }
+
+        for ((ip, rawMac) in neighborMacs) {
             if (!isActive) break
+            val mac = rawMac.takeIf { it.isNotBlank() }
             if (!discoveredMap.containsKey(ip) && ip != "$cleanPrefix.0" && ip != "$cleanPrefix.255") {
                 val isGateway = ip == gatewayIp
                 val isPhone = ip == localIp
@@ -536,15 +566,23 @@ class LanScannerEngine(private val context: Context) {
                     else -> null
                 }
                 val combinedHints = listOfNotNull(onvif?.vendorHint, httpInfo?.serverOrTitle, httpInfo?.bodySnippet).joinToString(" ")
+                val resolvedVendor = detectVendorFromText(combinedHints, mac) ?: onvif?.vendorHint
+                val resolvedCategory = classifyDevice(
+                    ports = openPorts.map { it.port },
+                    isGateway = isGateway,
+                    hasOnvif = onvif != null,
+                    hintText = "$combinedHints ${resolvedVendor.orEmpty()}"
+                )
                 discoveredMap[ip] = DiscoveredDevice(
                     ip = ip,
                     hostname = null,
-                    vendorHint = detectVendorFromText(combinedHints) ?: onvif?.vendorHint,
-                    category = classifyDevice(openPorts.map { it.port }, isGateway, onvif != null, combinedHints),
+                    vendorHint = resolvedVendor,
+                    category = resolvedCategory,
                     openPorts = openPorts,
                     rttMs = if (bestRtt == Long.MAX_VALUE) 2L else bestRtt.coerceAtLeast(1L),
                     onvifUrl = onvif?.xAddrs,
                     httpTitle = httpInfo?.serverOrTitle,
+                    macAddress = mac,
                     isGateway = isGateway,
                     isThisPhone = isPhone
                 )
@@ -625,9 +663,10 @@ class LanScannerEngine(private val context: Context) {
         }
     }
 
-    private fun readLanNeighborIps(subnetPrefix: String, interfaceName: String?): Set<String> {
-        val found = linkedSetOf<String>()
+    private fun readLanNeighborMacs(subnetPrefix: String, interfaceName: String?): Map<String, String> {
+        val found = linkedMapOf<String, String>()
         val validStates = setOf("REACHABLE", "STALE", "DELAY", "PROBE", "PERMANENT")
+        val macRegex = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
         runCatching {
             val cmd = if (!interfaceName.isNullOrBlank() && interfaceName != "--") {
                 listOf("/system/bin/ip", "-4", "neigh", "show", "dev", interfaceName)
@@ -641,26 +680,31 @@ class LanScannerEngine(private val context: Context) {
                 val tokens = line.trim().split(Regex("\\s+"))
                 val ip = tokens.firstOrNull() ?: return@forEach
                 if (ip.startsWith("$subnetPrefix.") && tokens.any { it in validStates }) {
-                    found.add(ip)
+                    val mac = macRegex.find(line)?.value?.uppercase() ?: ""
+                    if (mac.isNotBlank() && mac != "00:00:00:00:00:00") {
+                        found[ip] = mac
+                    } else if (ip !in found) {
+                        found[ip] = ""
+                    }
                 }
             }
         }
-        if (found.isEmpty()) {
-            runCatching {
-                java.io.File("/proc/net/arp").takeIf { it.canRead() }?.readLines()?.drop(1)?.forEach { line ->
-                    val cols = line.trim().split(Regex("\\s+"))
-                    if (cols.size >= 4) {
-                        val ip = cols[0]
-                        val flags = cols[2]
-                        val mac = cols[3]
-                        if (ip.startsWith("$subnetPrefix.") && flags != "0x0" && mac != "00:00:00:00:00:00") {
-                            found.add(ip)
+        runCatching {
+            java.io.File("/proc/net/arp").takeIf { it.canRead() }?.readLines()?.drop(1)?.forEach { line ->
+                val cols = line.trim().split(Regex("\\s+"))
+                if (cols.size >= 4) {
+                    val ip = cols[0]
+                    val flags = cols[2]
+                    val mac = cols[3].uppercase()
+                    if (ip.startsWith("$subnetPrefix.") && flags != "0x0" && mac != "00:00:00:00:00:00") {
+                        if (found[ip].isNullOrBlank()) {
+                            found[ip] = mac
                         }
                     }
                 }
             }
         }
-        return found
+        return found.mapValues { (_, v) -> v }.filterValues { it.isNotBlank() || it.isEmpty() }
     }
 
     private fun icmpPingOnce(ip: String, interfaceName: String? = null): Boolean {
@@ -797,33 +841,12 @@ class LanScannerEngine(private val context: Context) {
         return DeviceCategory.UNKNOWN
     }
 
-    private fun detectVendorFromText(text: String): String? {
-        val lower = text.lowercase()
-        return when {
-            "hikvision" in lower || "app-webs" in lower || "dnvrs" in lower || "doc/page/login" in lower -> "Hikvision / HiLook"
-            "kbvision" in lower -> "KBVision"
-            "dahua" in lower || "dh-" in lower || "web service" in lower || "lechange" in lower -> "Dahua / KBVision"
-            "imou" in lower -> "Imou"
-            "ezviz" in lower -> "Ezviz"
-            "uniview" in lower || "unv" in lower -> "Uniview (UNV)"
-            "netsurveillance" in lower || "xmeye" in lower -> "XMeye / NetSurveillance"
-            "tp-link" in lower || "tplink" in lower -> "TP-Link"
-            "mikrotik" in lower -> "MikroTik"
-            "ruijie" in lower || "reyee" in lower -> "Ruijie / Reyee"
-            "tenda" in lower -> "Tenda"
-            "totolink" in lower -> "TOTOLINK"
-            "draytek" in lower -> "DrayTek"
-            "viettel" in lower -> "Viettel"
-            "vnpt" in lower -> "VNPT"
-            "fpt" in lower -> "FPT"
-            "asus" in lower -> "ASUS"
-            "huawei" in lower -> "Huawei"
-            "zte" in lower -> "ZTE"
-            "xiaomi" in lower -> "Xiaomi"
-            "synology" in lower -> "Synology NAS"
-            "nginx" in lower || "lighttpd" in lower -> "Web Admin Embedded"
-            else -> null
+    private fun detectVendorFromText(text: String, macAddress: String? = null): String? {
+        DeviceBrandRegistry.resolveBrand(textHint = text, macAddress = macAddress)?.let {
+            return it.displayName
         }
+        val lower = text.lowercase()
+        return if ("nginx" in lower || "lighttpd" in lower) "Web Admin Embedded" else null
     }
 
     private fun sortDevices(list: List<DiscoveredDevice>): List<DiscoveredDevice> {

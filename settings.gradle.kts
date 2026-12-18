@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "TechNet"
+rootProject.name = "LTP TechNet"
 
 include(":app")

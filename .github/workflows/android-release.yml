@@ -1,4 +1,4 @@
-name: Build & Release TechNet APK
+name: Build & Release LTP TechNet APK
 
 on:
   push:
@@ -81,21 +81,21 @@ jobs:
       - name: Prepare APK artifact
         run: |
           mkdir -p release-artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/TechNet-v${{ steps.version.outputs.name }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TechNet-v${{ steps.version.outputs.name }}
-          path: release-artifacts/TechNet-v${{ steps.version.outputs.name }}.apk
+          name: LTP-TechNet-v${{ steps.version.outputs.name }}
+          path: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: TechNet ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
+          name: LTP TechNet ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
           body: |
-            Phiên bản **TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
+            Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đặt.
-          files: release-artifacts/TechNet-v${{ steps.version.outputs.name }}.apk
+          files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk
           make_latest: true
