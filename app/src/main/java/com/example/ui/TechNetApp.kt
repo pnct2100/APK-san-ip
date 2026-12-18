@@ -74,6 +74,7 @@ import com.example.ui.screens.authStateFlow
 import com.example.ui.screens.signOutFromGoogle
 import com.example.ui.theme.TechNetTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.serialization.Serializable
@@ -122,26 +123,41 @@ fun TechNetApp(
     onCompleteDownloadedUpdate: () -> Unit = {}
 ) {
     val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val isFirebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
 
     TechNetTheme(darkTheme = isDarkTheme) {
-        val currentUser by remember { Firebase.auth.authStateFlow() }
-            .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
-
-        val user = currentUser
-        if (user == null) {
-            AuthScreen(onAuthSuccess = {})
+        if (!isFirebaseConfigured) {
+            AuthenticatedTechNetShell(
+                userId = null,
+                userEmail = null,
+                viewModel = viewModel,
+                isDarkTheme = isDarkTheme,
+                updateState = updateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onStartAvailableUpdate = onStartAvailableUpdate,
+                onCompleteDownloadedUpdate = onCompleteDownloadedUpdate
+            )
         } else {
-            key(user.uid) {
-                AuthenticatedTechNetShell(
-                    userId = user.uid,
-                    userEmail = user.email,
-                    viewModel = viewModel,
-                    isDarkTheme = isDarkTheme,
-                    updateState = updateState,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onStartAvailableUpdate = onStartAvailableUpdate,
-                    onCompleteDownloadedUpdate = onCompleteDownloadedUpdate
-                )
+            val currentUser by remember { Firebase.auth.authStateFlow() }
+                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+            val user = currentUser
+            if (user == null) {
+                AuthScreen(onAuthSuccess = {})
+            } else {
+                key(user.uid) {
+                    AuthenticatedTechNetShell(
+                        userId = user.uid,
+                        userEmail = user.email,
+                        viewModel = viewModel,
+                        isDarkTheme = isDarkTheme,
+                        updateState = updateState,
+                        onCheckForUpdates = onCheckForUpdates,
+                        onStartAvailableUpdate = onStartAvailableUpdate,
+                        onCompleteDownloadedUpdate = onCompleteDownloadedUpdate
+                    )
+                }
             }
         }
     }
@@ -150,7 +166,7 @@ fun TechNetApp(
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun AuthenticatedTechNetShell(
-    userId: String,
+    userId: String?,
     userEmail: String?,
     viewModel: TechNetViewModel,
     isDarkTheme: Boolean,
@@ -163,19 +179,23 @@ private fun AuthenticatedTechNetShell(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val siteRecordsViewModel: SiteRecordsViewModel = viewModel(
-        key = "site_records_$userId",
-        factory = viewModelFactory {
-            initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                SiteRecordsViewModel(
-                    repository = SiteRecordsRepository(db),
-                    currentUserId = userId
-                )
+    val siteRecordsViewModel: SiteRecordsViewModel? = if (userId != null) {
+        viewModel(
+            key = "site_records_$userId",
+            factory = viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                    SiteRecordsViewModel(
+                        repository = SiteRecordsRepository(db),
+                        currentUserId = userId
+                    )
+                }
             }
-        }
-    )
+        )
+    } else {
+        null
+    }
 
     val networkInfo by viewModel.networkInfo.collectAsStateWithLifecycle()
     val discoveredDevices by viewModel.discoveredDevices.collectAsStateWithLifecycle()
@@ -211,9 +231,21 @@ private fun AuthenticatedTechNetShell(
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
 
-    val siteRecordsState by siteRecordsViewModel.recordsState.collectAsStateWithLifecycle()
-    val isSavingRecord by siteRecordsViewModel.isSaving.collectAsStateWithLifecycle()
-    val recordActionMessage by siteRecordsViewModel.actionMessage.collectAsStateWithLifecycle()
+    val siteRecordsState: SiteRecordsUiState = if (siteRecordsViewModel != null) {
+        siteRecordsViewModel.recordsState.collectAsStateWithLifecycle().value
+    } else {
+        SiteRecordsUiState.Success(emptyList())
+    }
+    val isSavingRecord: Boolean = if (siteRecordsViewModel != null) {
+        siteRecordsViewModel.isSaving.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+    val recordActionMessage: String? = if (siteRecordsViewModel != null) {
+        siteRecordsViewModel.actionMessage.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -248,7 +280,7 @@ private fun AuthenticatedTechNetShell(
     LaunchedEffect(recordActionMessage) {
         val msg = recordActionMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message = msg)
-        siteRecordsViewModel.clearMessage()
+        siteRecordsViewModel?.clearMessage()
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -426,6 +458,7 @@ private fun AuthenticatedTechNetShell(
                                 updateState = updateState,
                                 githubRepo = githubRepo,
                                 githubUpdateState = githubUpdateState,
+                                isCloudSyncConfigured = userId != null,
                                 userEmail = userEmail,
                                 siteRecordsState = siteRecordsState,
                                 isSavingRecord = isSavingRecord,
@@ -436,7 +469,7 @@ private fun AuthenticatedTechNetShell(
                                 onResetChecklist = viewModel::resetChecklist,
                                 buildShareReport = viewModel::buildHandoverReportText,
                                 onSaveSiteRecord = { customerName, phone, address, ssid, gw, wan, devices, note, onSaved ->
-                                    siteRecordsViewModel.saveSiteRecord(
+                                    siteRecordsViewModel?.saveSiteRecord(
                                         customerName = customerName,
                                         customerPhone = phone,
                                         address = address,
@@ -450,7 +483,7 @@ private fun AuthenticatedTechNetShell(
                                         onSuccess = onSaved
                                     )
                                 },
-                                onDeleteSiteRecord = siteRecordsViewModel::deleteRecord,
+                                onDeleteSiteRecord = { id -> siteRecordsViewModel?.deleteRecord(id) },
                                 onSignOut = {
                                     signOutFromGoogle(credentialManager, scope)
                                 },

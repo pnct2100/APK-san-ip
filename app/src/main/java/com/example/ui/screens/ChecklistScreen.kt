@@ -91,6 +91,7 @@ fun ChecklistScreen(
     updateState: InAppUpdateState = InAppUpdateState(),
     githubRepo: String = "",
     githubUpdateState: GitHubUpdateState = GitHubUpdateState(),
+    isCloudSyncConfigured: Boolean = true,
     userEmail: String? = null,
     siteRecordsState: SiteRecordsUiState = SiteRecordsUiState.Loading,
     isSavingRecord: Boolean = false,
@@ -155,63 +156,65 @@ fun ChecklistScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Account & Cloud Sync Status Bar
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+        if (isCloudSyncConfigured) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = "Đã kết nối Cloud",
-                            tint = EmeraldOk,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Đồng bộ Firebase Cloud",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldOk
-                            )
-                            Text(
-                                text = userEmail?.ifBlank { "Tài khoản Google" } ?: "Tài khoản Google",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    OutlinedButton(
-                        onClick = onSignOut,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("sign_out_button")
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Đăng xuất")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = "Đã kết nối Cloud",
+                                tint = EmeraldOk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Đồng bộ Firebase Cloud",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = EmeraldOk
+                                )
+                                Text(
+                                    text = userEmail?.ifBlank { "Tài khoản Google" } ?: "Tài khoản Google",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Đăng xuất")
+                        }
                     }
                 }
             }
@@ -338,20 +341,22 @@ fun ChecklistScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { showSaveDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("open_save_site_dialog_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CloudUpload,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Lưu hồ sơ công trình lên Cloud")
+                if (isCloudSyncConfigured) {
+                    Button(
+                        onClick = { showSaveDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("open_save_site_dialog_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Lưu hồ sơ công trình lên Cloud")
+                    }
                 }
 
                 Row(
@@ -402,71 +407,22 @@ fun ChecklistScreen(
         }
 
         // Saved Cloud Site Records Section
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Hồ sơ công trình đã lưu (Cloud)",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = "Lịch sử lắp đặt, thông số mạng và ghi chú bàn giao của bạn",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        when (siteRecordsState) {
-            SiteRecordsUiState.Loading -> {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = "Đang đồng bộ hồ sơ từ Cloud...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
+        if (isCloudSyncConfigured) {
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Hồ sơ công trình đã lưu (Cloud)",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Lịch sử lắp đặt, thông số mạng và ghi chú bàn giao của bạn",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
-            is SiteRecordsUiState.Error -> {
-                item {
-                    Surface(
-                        color = CoralError.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = siteRecordsState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CoralError,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            }
-
-            is SiteRecordsUiState.Success -> {
-                if (siteRecordsState.records.isEmpty()) {
+            when (siteRecordsState) {
+                SiteRecordsUiState.Loading -> {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -475,29 +431,80 @@ fun ChecklistScreen(
                                 .fillMaxWidth()
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                         ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = "Đang đồng bộ hồ sơ từ Cloud...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                is SiteRecordsUiState.Error -> {
+                    item {
+                        Surface(
+                            color = CoralError.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                text = "Chưa có hồ sơ nào được lưu trên Cloud. Hãy nhấn \"Lưu hồ sơ công trình lên Cloud\" sau khi hoàn tất khảo sát và nghiệm thu.",
+                                text = siteRecordsState.message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
+                                color = CoralError,
+                                modifier = Modifier.padding(14.dp)
                             )
                         }
                     }
-                } else {
-                    items(siteRecordsState.records, key = { it.id }) { record ->
-                        SiteRecordCard(
-                            record = record,
-                            onShare = {
-                                val text = buildSiteRecordShareText(record)
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Hồ sơ công trình: ${record.customerName}")
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ hồ sơ công trình"))
-                            },
-                            onRequestDelete = { recordPendingDelete = record }
-                        )
+                }
+
+                is SiteRecordsUiState.Success -> {
+                    if (siteRecordsState.records.isEmpty()) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                            ) {
+                                Text(
+                                    text = "Chưa có hồ sơ nào được lưu trên Cloud. Hãy nhấn \"Lưu hồ sơ công trình lên Cloud\" sau khi hoàn tất khảo sát và nghiệm thu.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(siteRecordsState.records, key = { it.id }) { record ->
+                            SiteRecordCard(
+                                record = record,
+                                onShare = {
+                                    val text = buildSiteRecordShareText(record)
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Hồ sơ công trình: ${record.customerName}")
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ hồ sơ công trình"))
+                                },
+                                onRequestDelete = { recordPendingDelete = record }
+                            )
+                        }
                     }
                 }
             }
