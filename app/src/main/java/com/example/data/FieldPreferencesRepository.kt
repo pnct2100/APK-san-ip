@@ -38,7 +38,7 @@ class FieldPreferencesRepository(private val context: Context) {
     }
 
     val githubRepo: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[Keys.GITHUB_REPO] ?: ""
+        prefs[Keys.GITHUB_REPO] ?: "pnct2100/APK-san-ip"
     }
 
     val checklistItems: Flow<List<ChecklistItemState>> = context.dataStore.data.map { prefs ->
