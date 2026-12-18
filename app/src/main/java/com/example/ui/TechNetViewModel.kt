@@ -279,6 +279,12 @@ class TechNetViewModel @JvmOverloads constructor(
         }
         _customSubnetPrefix.value = normalizedPrefix
 
+        if (!lanEngine.hasLocalNetworkPermission()) {
+            _scanProgress.value = 0f
+            _scanStatus.value = "Cần cấp quyền Mạng cục bộ (Thiết bị lân cận) để quét thiết bị trên LAN."
+            return
+        }
+
         val hasLanPath = lanEngine.findLanNetwork() != null || info.localIp != "--"
         if (!hasLanPath) {
             _scanProgress.value = 0f
@@ -308,10 +314,15 @@ class TechNetViewModel @JvmOverloads constructor(
                 )
                 _discoveredDevices.value = results
                 _scanProgress.value = 1f
-                _scanStatus.value = if (results.isEmpty()) {
-                    "Hoàn tất: Không thấy thiết bị phản hồi ở dải $normalizedPrefix.0/24 (hãy kiểm tra lại đúng dải IP WiFi)."
-                } else {
-                    "Hoàn tất: Tìm thấy ${results.size} thiết bị trên mạng $normalizedPrefix.0/24"
+                val externalCount = results.count { !it.isThisPhone && !it.isGateway }
+                val gatewayHasOpenPorts = results.firstOrNull { it.isGateway }?.openPorts?.isNotEmpty() == true
+                _scanStatus.value = when {
+                    results.isEmpty() ->
+                        "Hoàn tất: Không thấy thiết bị phản hồi ở dải $normalizedPrefix.0/24 (hãy kiểm tra lại đúng dải IP WiFi)."
+                    externalCount == 0 && !gatewayHasOpenPorts ->
+                        "Hoàn tất (${results.size}): Kết nối LAN bị chặn (hãy kiểm tra quyền Thiết bị lân cận / tắt VPN hoặc AP Isolation trên Router)."
+                    else ->
+                        "Hoàn tất: Tìm thấy ${results.size} thiết bị trên mạng $normalizedPrefix.0/24"
                 }
             } finally {
                 _isScanningLan.value = false

@@ -65,6 +65,16 @@ class LanScannerEngine(private val context: Context) {
         return fineGranted || nearbyGranted
     }
 
+    fun hasLocalNetworkPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 37) {
+            ContextCompat.checkSelfPermission(
+                context, "android.permission.ACCESS_LOCAL_NETWORK"
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
     /**
      * Finds the active Wi-Fi or Ethernet [Network] even when cellular (4G/5G) is the system's
      * default activeNetwork (common on customer sites with no internet or Dual-Channel acceleration).
@@ -131,7 +141,8 @@ class LanScannerEngine(private val context: Context) {
         if (targetNet == null && localIp == "--") {
             return ActiveNetworkInfo(
                 isConnected = false,
-                locationPermissionMissing = !hasWifiLocationPermission()
+                locationPermissionMissing = !hasWifiLocationPermission(),
+                localNetworkPermissionMissing = !hasLocalNetworkPermission()
             )
         }
 
@@ -193,7 +204,8 @@ class LanScannerEngine(private val context: Context) {
             channel = frequencyToChannel(freq),
             interfaceName = interfaceName,
             wanIp = existingWanIp,
-            locationPermissionMissing = !hasWifiLocationPermission()
+            locationPermissionMissing = !hasWifiLocationPermission(),
+            localNetworkPermissionMissing = !hasLocalNetworkPermission()
         )
     }
 
@@ -317,6 +329,9 @@ class LanScannerEngine(private val context: Context) {
         val cleanPrefix = normalizeSubnetPrefix(subnetPrefix) ?: return@withContext emptyList()
         val lanNetwork = findLanNetwork()
         val netInterface = resolveNetworkInterface(interfaceName, localIp)
+        val localBindAddress = runCatching {
+            if (localIp.count { it == '.' } == 3) InetAddress.getByName(localIp) else null
+        }.getOrNull()
 
         onProgress(0.05f, "Đang gửi gói tin ONVIF WS-Discovery trên $cleanPrefix.0/24...")
         val onvifHits = discoverOnvifMulticast(lanNetwork, netInterface, cleanPrefix)
@@ -324,8 +339,8 @@ class LanScannerEngine(private val context: Context) {
         val discoveredMap = java.util.concurrent.ConcurrentHashMap<String, DiscoveredDevice>()
         val completedCount = AtomicInteger(0)
         val totalHosts = 254
-        // 20 hosts x 5 ports = max 100 sockets concurrent so mobile Wi-Fi drivers don't drop ARP/SYN packets
-        val semaphore = Semaphore(20)
+        // 12 hosts x 5 ports = max 60 sockets concurrent, fitting cleanly inside Dispatchers.IO (64 threads)
+        val semaphore = Semaphore(12)
 
         val livenessPorts = listOf(
             80 to 850,
@@ -362,10 +377,16 @@ class LanScannerEngine(private val context: Context) {
                         var isAlive = onvif != null || isGateway || isPhone
                         var bestRtt = Long.MAX_VALUE
 
-                        // Stage 1: Probe primary HTTP/CCTV ports in parallel per host (~850ms max wait per batch)
+                        // Stage 1: Probe primary HTTP/CCTV ports in parallel per host
                         val stage1Results = livenessPorts.map { (port, timeout) ->
                             async {
-                                port to probeTcpLiveness(ip, port, timeoutMs = timeout, lanNetwork = lanNetwork)
+                                port to probeTcpLiveness(
+                                    ip = ip,
+                                    port = port,
+                                    timeoutMs = timeout,
+                                    lanNetwork = lanNetwork,
+                                    localBindAddress = localBindAddress
+                                )
                             }
                         }.awaitAll()
 
@@ -391,16 +412,16 @@ class LanScannerEngine(private val context: Context) {
                             val reachable = runCatching {
                                 val addr = InetAddress.getByName(ip)
                                 if (netInterface != null) {
-                                    addr.isReachable(netInterface, 0, 350)
+                                    addr.isReachable(netInterface, 0, 300)
                                 } else {
-                                    addr.isReachable(350)
+                                    addr.isReachable(300)
                                 }
                             }.getOrDefault(false)
 
                             if (reachable) {
                                 isAlive = true
                                 bestRtt = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1L)
-                            } else if (icmpPingOnce(ip)) {
+                            } else if (icmpPingOnce(ip, netInterface?.name ?: interfaceName)) {
                                 isAlive = true
                                 bestRtt = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1L)
                             }
@@ -411,7 +432,13 @@ class LanScannerEngine(private val context: Context) {
                             val remainingPorts = fullScanPorts.filter { (port, _) -> port !in openPortMap }
                             val stage2Results = remainingPorts.map { (port, name) ->
                                 async {
-                                    val rtt = probeTcpPort(ip, port, timeoutMs = 450, lanNetwork = lanNetwork)
+                                    val rtt = probeTcpPort(
+                                        ip = ip,
+                                        port = port,
+                                        timeoutMs = 500,
+                                        lanNetwork = lanNetwork,
+                                        localBindAddress = localBindAddress
+                                    )
                                     if (rtt >= 0) PortInfo(port, name, true) to rtt else null
                                 }
                             }.awaitAll().filterNotNull()
@@ -424,8 +451,8 @@ class LanScannerEngine(private val context: Context) {
                             val openPorts = openPortMap.values.sortedBy { it.port }
 
                             val httpInfo = when {
-                                openPorts.any { it.port == 80 } -> fetchHttpFingerprint(ip, 80, lanNetwork)
-                                openPorts.any { it.port == 8080 } -> fetchHttpFingerprint(ip, 8080, lanNetwork)
+                                openPorts.any { it.port == 80 } -> fetchHttpFingerprint(ip, 80, lanNetwork, localBindAddress)
+                                openPorts.any { it.port == 8080 } -> fetchHttpFingerprint(ip, 8080, lanNetwork, localBindAddress)
                                 else -> null
                             }
 
@@ -462,7 +489,7 @@ class LanScannerEngine(private val context: Context) {
 
                         val done = completedCount.incrementAndGet()
                         if (done % 8 == 0 || done == totalHosts) {
-                            val progress = 0.08f + (done.toFloat() / totalHosts) * 0.92f
+                            val progress = 0.08f + (done.toFloat() / totalHosts) * 0.90f
                             onProgress(progress, "Đang quét $cleanPrefix.1–254 ($done/$totalHosts) • ${discoveredMap.size} thiết bị")
                         }
                     }
@@ -471,7 +498,62 @@ class LanScannerEngine(private val context: Context) {
             jobs.awaitAll()
         }
 
-        sortDevices(discoveredMap.values.toList())
+        // Stage 3: Check kernel ARP/neighbor cache for Layer-2 hosts that ignored TCP/ICMP probes
+        val neighborIps = readLanNeighborIps(cleanPrefix, netInterface?.name ?: interfaceName)
+        for (ip in neighborIps) {
+            if (!isActive) break
+            if (!discoveredMap.containsKey(ip) && ip != "$cleanPrefix.0" && ip != "$cleanPrefix.255") {
+                val isGateway = ip == gatewayIp
+                val isPhone = ip == localIp
+                val onvif = onvifHits[ip]
+                val openPortMap = mutableMapOf<Int, PortInfo>()
+                var bestRtt = Long.MAX_VALUE
+
+                coroutineScope {
+                    val portResults = fullScanPorts.map { (port, name) ->
+                        async {
+                            val rtt = probeTcpPort(
+                                ip = ip,
+                                port = port,
+                                timeoutMs = 500,
+                                lanNetwork = lanNetwork,
+                                localBindAddress = localBindAddress
+                            )
+                            if (rtt >= 0) PortInfo(port, name, true) to rtt else null
+                        }
+                    }.awaitAll().filterNotNull()
+
+                    for ((portInfo, rtt) in portResults) {
+                        openPortMap[portInfo.port] = portInfo
+                        if (rtt < bestRtt) bestRtt = rtt
+                    }
+                }
+
+                val openPorts = openPortMap.values.sortedBy { it.port }
+                val httpInfo = when {
+                    openPorts.any { it.port == 80 } -> fetchHttpFingerprint(ip, 80, lanNetwork, localBindAddress)
+                    openPorts.any { it.port == 8080 } -> fetchHttpFingerprint(ip, 8080, lanNetwork, localBindAddress)
+                    else -> null
+                }
+                val combinedHints = listOfNotNull(onvif?.vendorHint, httpInfo?.serverOrTitle, httpInfo?.bodySnippet).joinToString(" ")
+                discoveredMap[ip] = DiscoveredDevice(
+                    ip = ip,
+                    hostname = null,
+                    vendorHint = detectVendorFromText(combinedHints) ?: onvif?.vendorHint,
+                    category = classifyDevice(openPorts.map { it.port }, isGateway, onvif != null, combinedHints),
+                    openPorts = openPorts,
+                    rttMs = if (bestRtt == Long.MAX_VALUE) 2L else bestRtt.coerceAtLeast(1L),
+                    onvifUrl = onvif?.xAddrs,
+                    httpTitle = httpInfo?.serverOrTitle,
+                    isGateway = isGateway,
+                    isThisPhone = isPhone
+                )
+            }
+        }
+
+        val finalList = sortDevices(discoveredMap.values.toList())
+        onResultsUpdated(finalList)
+        finalList
     }
 
     suspend fun deepPortScan(ip: String): List<PortInfo> = withContext(Dispatchers.IO) {
@@ -526,7 +608,77 @@ class LanScannerEngine(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun icmpPingOnce(ip: String): Boolean {
+    private fun bindLanSocket(
+        socket: Socket,
+        lanNetwork: Network?,
+        localBindAddress: InetAddress?
+    ) {
+        if (lanNetwork != null) {
+            val bound = runCatching {
+                lanNetwork.bindSocket(socket)
+                true
+            }.getOrDefault(false)
+            if (bound) return
+        }
+        if (localBindAddress != null) {
+            runCatching { socket.bind(InetSocketAddress(localBindAddress, 0)) }
+        }
+    }
+
+    private fun readLanNeighborIps(subnetPrefix: String, interfaceName: String?): Set<String> {
+        val found = linkedSetOf<String>()
+        val validStates = setOf("REACHABLE", "STALE", "DELAY", "PROBE", "PERMANENT")
+        runCatching {
+            val cmd = if (!interfaceName.isNullOrBlank() && interfaceName != "--") {
+                listOf("/system/bin/ip", "-4", "neigh", "show", "dev", interfaceName)
+            } else {
+                listOf("/system/bin/ip", "-4", "neigh", "show")
+            }
+            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val output = proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor(1000, TimeUnit.MILLISECONDS)
+            output.lineSequence().forEach { line ->
+                val tokens = line.trim().split(Regex("\\s+"))
+                val ip = tokens.firstOrNull() ?: return@forEach
+                if (ip.startsWith("$subnetPrefix.") && tokens.any { it in validStates }) {
+                    found.add(ip)
+                }
+            }
+        }
+        if (found.isEmpty()) {
+            runCatching {
+                java.io.File("/proc/net/arp").takeIf { it.canRead() }?.readLines()?.drop(1)?.forEach { line ->
+                    val cols = line.trim().split(Regex("\\s+"))
+                    if (cols.size >= 4) {
+                        val ip = cols[0]
+                        val flags = cols[2]
+                        val mac = cols[3]
+                        if (ip.startsWith("$subnetPrefix.") && flags != "0x0" && mac != "00:00:00:00:00:00") {
+                            found.add(ip)
+                        }
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    private fun icmpPingOnce(ip: String, interfaceName: String? = null): Boolean {
+        if (!interfaceName.isNullOrBlank() && interfaceName != "--") {
+            val ifaceOk = runCatching {
+                val proc = ProcessBuilder("/system/bin/ping", "-I", interfaceName, "-c", "1", "-W", "1", ip)
+                    .redirectErrorStream(true)
+                    .start()
+                val exited = proc.waitFor(1200, TimeUnit.MILLISECONDS)
+                if (!exited) {
+                    proc.destroyForcibly()
+                    false
+                } else {
+                    proc.exitValue() == 0
+                }
+            }.getOrDefault(false)
+            if (ifaceOk) return true
+        }
         return runCatching {
             val proc = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "1", ip)
                 .redirectErrorStream(true)
@@ -545,14 +697,13 @@ class LanScannerEngine(private val context: Context) {
         ip: String,
         port: Int,
         timeoutMs: Int,
-        lanNetwork: Network?
+        lanNetwork: Network?,
+        localBindAddress: InetAddress? = null
     ): TcpProbeResult {
         val start = System.nanoTime()
         return try {
             Socket().use { socket ->
-                if (lanNetwork != null) {
-                    runCatching { lanNetwork.bindSocket(socket) }
-                }
+                bindLanSocket(socket, lanNetwork, localBindAddress)
                 socket.connect(InetSocketAddress(ip, port), timeoutMs)
             }
             val rtt = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1L)
@@ -574,14 +725,13 @@ class LanScannerEngine(private val context: Context) {
         ip: String,
         port: Int,
         timeoutMs: Int,
-        lanNetwork: Network?
+        lanNetwork: Network?,
+        localBindAddress: InetAddress? = null
     ): Long {
         return try {
             val start = System.nanoTime()
             Socket().use { socket ->
-                if (lanNetwork != null) {
-                    runCatching { lanNetwork.bindSocket(socket) }
-                }
+                bindLanSocket(socket, lanNetwork, localBindAddress)
                 socket.connect(InetSocketAddress(ip, port), timeoutMs)
             }
             ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1L)
@@ -592,12 +742,15 @@ class LanScannerEngine(private val context: Context) {
 
     private data class HttpFingerprint(val serverOrTitle: String?, val bodySnippet: String)
 
-    private fun fetchHttpFingerprint(ip: String, port: Int, lanNetwork: Network?): HttpFingerprint? {
+    private fun fetchHttpFingerprint(
+        ip: String,
+        port: Int,
+        lanNetwork: Network?,
+        localBindAddress: InetAddress? = null
+    ): HttpFingerprint? {
         return try {
             Socket().use { socket ->
-                if (lanNetwork != null) {
-                    runCatching { lanNetwork.bindSocket(socket) }
-                }
+                bindLanSocket(socket, lanNetwork, localBindAddress)
                 socket.connect(InetSocketAddress(ip, port), 500)
                 socket.soTimeout = 600
                 val out = socket.getOutputStream()

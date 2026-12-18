@@ -130,6 +130,13 @@ fun DashboardLanScreen(
         onRefreshNetwork()
     }
 
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        onRefreshNetwork()
+        onStartScan()
+    }
+
     val filteredDevices = remember(discoveredDevices, deviceFilter) {
         when (deviceFilter) {
             DeviceFilter.ALL -> discoveredDevices
@@ -285,8 +292,38 @@ fun DashboardLanScreen(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 add(Manifest.permission.NEARBY_WIFI_DEVICES)
                             }
+                            if (Build.VERSION.SDK_INT >= 37) {
+                                add("android.permission.ACCESS_LOCAL_NETWORK")
+                            }
                         }.toTypedArray()
                         locationPermissionLauncher.launch(perms)
+                    }
+                )
+            }
+        }
+
+        // Android 17+ Local Network Permission banner (required to open LAN sockets to cameras/routers)
+        if (networkInfo.localNetworkPermissionMissing) {
+            item {
+                PermissionBannerCard(
+                    title = "Cấp quyền truy cập mạng LAN",
+                    description = "Android 17+ yêu cầu quyền Mạng cục bộ (Thiết bị lân cận) để ứng dụng kết nối và quét Camera / Router nội bộ.",
+                    buttonLabel = "Cho phép LAN",
+                    testTag = "grant_local_network_permission_button",
+                    onRequestPermission = {
+                        val perms = buildList {
+                            if (Build.VERSION.SDK_INT >= 37) {
+                                add("android.permission.ACCESS_LOCAL_NETWORK")
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                            }
+                        }.toTypedArray()
+                        if (perms.isNotEmpty()) {
+                            localNetworkPermissionLauncher.launch(perms)
+                        } else {
+                            onRefreshNetwork()
+                        }
                     }
                 )
             }
@@ -426,7 +463,21 @@ fun DashboardLanScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Button(
-                            onClick = if (isScanning) onStopScan else onStartScan,
+                            onClick = {
+                                if (isScanning) {
+                                    onStopScan()
+                                } else if (networkInfo.localNetworkPermissionMissing && Build.VERSION.SDK_INT >= 37) {
+                                    val perms = buildList {
+                                        add("android.permission.ACCESS_LOCAL_NETWORK")
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                                        }
+                                    }.toTypedArray()
+                                    localNetworkPermissionLauncher.launch(perms)
+                                } else {
+                                    onStartScan()
+                                }
+                            },
                             colors = if (isScanning) {
                                 ButtonDefaults.buttonColors(containerColor = CoralError)
                             } else {
@@ -460,7 +511,10 @@ fun DashboardLanScreen(
 
                     if (scanStatus.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        val isWarning = scanStatus.startsWith("Chưa kết nối") || scanStatus.startsWith("Dải IP không hợp lệ")
+                        val isWarning = scanStatus.startsWith("Chưa kết nối") ||
+                            scanStatus.startsWith("Dải IP không hợp lệ") ||
+                            scanStatus.startsWith("Cần cấp quyền") ||
+                            scanStatus.contains("bị chặn")
                         Text(
                             text = scanStatus,
                             style = MaterialTheme.typography.bodySmall,

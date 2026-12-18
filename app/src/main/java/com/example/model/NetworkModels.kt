@@ -18,7 +18,8 @@ data class ActiveNetworkInfo(
     val channel: Int = 0,
     val interfaceName: String = "--",
     val wanIp: String? = null,
-    val locationPermissionMissing: Boolean = false
+    val locationPermissionMissing: Boolean = false,
+    val localNetworkPermissionMissing: Boolean = false
 )
 
 enum class DeviceCategory(val labelVi: String) {
