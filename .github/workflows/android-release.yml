@@ -96,6 +96,16 @@ jobs:
           name: LTP TechNet ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
-            Tải file `.apk` bên dưới về điện thoại Android và mở để cài đặt.
+
+            **Tính năng mới & cải tiến:**
+            - Đổi tên ứng dụng và đồng bộ thương hiệu thành **LTP TechNet**.
+            - Sửa lỗi quét mạng LAN trên Android 17+ (khai báo và xin quyền `ACCESS_LOCAL_NETWORK`).
+            - Tối ưu quét LAN, ONVIF multicast, `ping` qua Wi-Fi và đọc bảng ARP/neighbor kể cả khi bật song song 4G/5G.
+            - Nhận diện hãng & hiển thị huy hiệu logo màu cho Camera/Đầu ghi/Router/WiFi qua HTTP, ONVIF, SSID và MAC (OUI).
+            - Bổ sung hiển thị địa chỉ MAC trong bảng chi tiết thiết bị LAN.
+            - Sửa lỗi chồng lấn tiêu đề *"Thông số mạng tại nhà khách"* và nút *"Mở Modem"*.
+            - Khắc phục lỗi build GitHub Actions khi không có `google-services.json`.
+
+            Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk
           make_latest: true

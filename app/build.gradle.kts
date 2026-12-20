@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.technet.fklmxp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 6
-    versionName = "1.01"
+    versionCode = 7
+    versionName = "1.02"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
