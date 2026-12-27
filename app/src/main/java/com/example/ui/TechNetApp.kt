@@ -38,8 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +63,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.data.GitHubUpdateStatus
 import com.example.data.InAppUpdateState
 import com.example.data.SiteRecordsRepository
 import com.example.data.UpdateStatus
@@ -298,6 +302,43 @@ private fun AuthenticatedTechNetShell(
         snackbarHostState.showSnackbar(message = res.message)
     }
 
+    var autoLaunchedApkPath by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(githubUpdateState.status, githubUpdateState.latestTag, githubUpdateState.downloadedApkPath) {
+        when (githubUpdateState.status) {
+            GitHubUpdateStatus.AVAILABLE -> {
+                val tag = githubUpdateState.latestTag ?: "mới"
+                val res = snackbarHostState.showSnackbar(
+                    message = "Có bản cập nhật LTP TechNet $tag trên GitHub.",
+                    actionLabel = "Cập nhật",
+                    duration = SnackbarDuration.Long
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    viewModel.downloadAndInstallGitHubUpdate()
+                    navigateTopLevel(ChecklistRoute)
+                }
+            }
+
+            GitHubUpdateStatus.READY_TO_INSTALL -> {
+                val apkPath = githubUpdateState.downloadedApkPath
+                if (!apkPath.isNullOrBlank() && autoLaunchedApkPath != apkPath) {
+                    autoLaunchedApkPath = apkPath
+                    viewModel.installDownloadedGitHubApk()
+                }
+                val res = snackbarHostState.showSnackbar(
+                    message = "Đã tải xong bản ${githubUpdateState.latestTag ?: "mới"}.",
+                    actionLabel = "Cài đặt",
+                    duration = SnackbarDuration.Long
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    viewModel.installDownloadedGitHubApk()
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
@@ -528,6 +569,9 @@ private fun AuthenticatedTechNetShell(
                                 },
                                 onGithubRepoChange = viewModel::updateGithubRepo,
                                 onCheckGithubUpdate = { repo -> viewModel.checkGitHubUpdate(repo) },
+                                onDownloadGithubUpdate = viewModel::downloadAndInstallGitHubUpdate,
+                                onCancelGithubDownload = viewModel::cancelGitHubDownload,
+                                onInstallGithubApk = { viewModel.installDownloadedGitHubApk() },
                                 onCheckForUpdates = onCheckForUpdates,
                                 onStartAvailableUpdate = onStartAvailableUpdate,
                                 onCompleteDownloadedUpdate = onCompleteDownloadedUpdate

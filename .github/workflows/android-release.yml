@@ -97,20 +97,13 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới (v1.03):**
-            - **Speed Test (Đo tốc độ Internet)** thực tế + độ trễ TTFB + khuyến nghị băng thông xem camera từ xa.
-            - **Traceroute (Dò tuyến gói tin)** theo từng hop để xác định điểm nghẽn/rớt mạng.
-            - **Wake-on-LAN (WoL)** gửi gói Magic Packet UDP (cổng 9 & 7) từ tab Giám sát hoặc trực tiếp trong chi tiết thiết bị LAN.
-            - **Tính Subnet / CIDR IPv4** đầy đủ (Network, Broadcast, Mask, Wildcard, dải IP khả dụng, phân loại IP) kèm preset `/16`–`/30` và sao chép nhanh.
-            - **Sơ đồ bấm dây mạng RJ-45 chuẩn T-568B & T-568A** có mã màu dây trực quan và ghi chú PoE Mode B.
-            - **Sao chép danh sách thiết bị LAN** ngay từ thanh bộ lọc.
+            **Tính năng mới (v1.04):**
+            - **Cập nhật trực tiếp từ GitHub ngay trong app (dành cho nội bộ):** Tự động kiểm tra bản mới khi mở app, hiện thông báo 1 chạm, tải APK trực tiếp có thanh tiến trình `% / MB`, xem ghi chú phiên bản và tự mở trình cài đặt Android khi tải xong.
+            - Giữ nút dự phòng mở trang GitHub trên trình duyệt nếu cần.
+            - Tích hợp kiểm tra an toàn liên kết HTTPS từ GitHub và xác thực cấu trúc file APK trước khi cài đặt.
 
-            **Sửa lỗi & ổn định hệ thống:**
-            - Sửa lỗi quản lý tài nguyên CameraX / ML Kit trên màn hình Quét QR (`unbindAll`, dừng executor, tránh xử lý lặp khi đang mở kết quả).
-            - Sửa lỗi hủy Speed Test không còn ghi đè nhầm thành thông báo lỗi mạng.
-            - Bổ sung kiểm soát đồng thời, chặn IP rỗng và fallback bind IP Wi-Fi khi quét sâu 25 cổng (`deepPortScan`).
-            - Kiểm tra hợp lệ cổng `1..65535` khi dò RTSP, giới hạn số kênh camera `1..64`, và cho phép cuộn bảng chi tiết thiết bị LAN trên màn hình nhỏ.
-            - Giữ nguyên địa chỉ Broadcast WoL do người dùng tự chỉnh khi cập nhật thông số mạng nền.
+            **Từ v1.03:**
+            - Speed Test + khuyến nghị băng thông camera, Traceroute, Wake-on-LAN, tính Subnet/CIDR IPv4, sơ đồ bấm dây RJ-45 T-568A/B, sao chép danh sách thiết bị LAN và các bản sửa lỗi CameraX/RTSP/DeepPortScan.
 
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk

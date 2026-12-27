@@ -38,10 +38,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 
 enum class DeviceFilter(val labelVi: String) {
@@ -235,6 +238,7 @@ class TechNetViewModel @JvmOverloads constructor(
     private var pingJob: Job? = null
     private var speedTestJob: Job? = null
     private var tracerouteJob: Job? = null
+    private var githubDownloadJob: Job? = null
     private var cachedWanIp: String? = null
     private var hasUserEditedSubnet: Boolean = false
     private var hasUserEditedWolBroadcast: Boolean = false
@@ -246,6 +250,15 @@ class TechNetViewModel @JvmOverloads constructor(
             prefsRepo.lastPingHost.collect { savedHost ->
                 if (_pingState.value.samples.isEmpty() && !_pingState.value.isRunning) {
                     _pingState.update { it.copy(targetHost = savedHost) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            val savedRepo = runCatching { prefsRepo.githubRepo.first() }.getOrDefault("")
+            if (savedRepo.isNotBlank()) {
+                val res = githubChecker.checkLatestRelease(savedRepo)
+                if (res.status == GitHubUpdateStatus.AVAILABLE || res.status == GitHubUpdateStatus.UP_TO_DATE) {
+                    _githubUpdateState.value = res
                 }
             }
         }
@@ -614,6 +627,92 @@ class TechNetViewModel @JvmOverloads constructor(
         }
     }
 
+    fun downloadAndInstallGitHubUpdate() {
+        val current = _githubUpdateState.value
+        val url = current.downloadUrl ?: return
+        if (current.status == GitHubUpdateStatus.DOWNLOADING) return
+        if (!current.isDirectApkAsset) {
+            GitHubUpdateChecker.openDownloadUrl(getApplication(), url)
+            return
+        }
+
+        githubDownloadJob?.cancel()
+        githubDownloadJob = viewModelScope.launch {
+            _githubUpdateState.update {
+                it.copy(
+                    status = GitHubUpdateStatus.DOWNLOADING,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    message = "Đang kết nối GitHub để tải bản ${current.latestTag ?: "mới"}..."
+                )
+            }
+            val result = githubChecker.downloadApk(
+                context = getApplication(),
+                url = url,
+                tag = current.latestTag
+            ) { downloaded, total, progress ->
+                val dlMb = String.format(Locale.US, "%.1f", downloaded / (1024.0 * 1024.0))
+                val msg = if (total > 0L) {
+                    val totalMb = String.format(Locale.US, "%.1f", total / (1024.0 * 1024.0))
+                    val pct = (progress * 100f).toInt().coerceIn(0, 100)
+                    "Đang tải ${current.latestTag ?: "APK"}: $pct% ($dlMb / $totalMb MB)"
+                } else {
+                    "Đang tải ${current.latestTag ?: "APK"}: $dlMb MB..."
+                }
+                _githubUpdateState.update {
+                    it.copy(
+                        status = GitHubUpdateStatus.DOWNLOADING,
+                        downloadProgress = progress,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        message = msg
+                    )
+                }
+            }
+
+            result.onSuccess { apkFile ->
+                _githubUpdateState.update {
+                    it.copy(
+                        status = GitHubUpdateStatus.READY_TO_INSTALL,
+                        downloadProgress = 1f,
+                        downloadedApkPath = apkFile.absolutePath,
+                        message = "Đã tải xong ${current.latestTag ?: "bản mới"}. Bấm Cài đặt ngay để cập nhật."
+                    )
+                }
+            }.onFailure { err ->
+                _githubUpdateState.update {
+                    it.copy(
+                        status = GitHubUpdateStatus.ERROR,
+                        downloadProgress = 0f,
+                        message = "Lỗi tải APK: ${err.localizedMessage ?: "Kiểm tra mạng hoặc tải qua trình duyệt."}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelGitHubDownload() {
+        githubDownloadJob?.cancel()
+        githubDownloadJob = null
+        _githubUpdateState.update {
+            if (it.status == GitHubUpdateStatus.DOWNLOADING) {
+                it.copy(
+                    status = if (!it.downloadUrl.isNullOrBlank()) GitHubUpdateStatus.AVAILABLE else GitHubUpdateStatus.IDLE,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    message = "Đã hủy tải bản cập nhật."
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    fun installDownloadedGitHubApk(): Boolean {
+        val path = _githubUpdateState.value.downloadedApkPath ?: return false
+        return GitHubUpdateChecker.installApk(getApplication(), File(path))
+    }
+
     fun buildHandoverReportText(): String {
         val net = _networkInfo.value
         val items = checklistItems.value
@@ -747,5 +846,6 @@ class TechNetViewModel @JvmOverloads constructor(
         pingJob?.cancel()
         speedTestJob?.cancel()
         tracerouteJob?.cancel()
+        githubDownloadJob?.cancel()
     }
 }

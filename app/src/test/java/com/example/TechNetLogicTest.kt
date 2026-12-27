@@ -252,4 +252,24 @@ class TechNetLogicTest {
             assertTrue(Rj45PinoutReference.t568B[idx].poeNote.contains("PoE"))
         }
     }
+
+    @Test
+    fun githubUpdateChecker_validatesHttpsGithubUrlsTagSanitizationAndApkMagicBytes() {
+        assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://github.com/pnct2100/APK-san-ip/releases/download/v1.04/LTP-TechNet-v1.04.apk"))
+        assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/12345"))
+        assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://release-assets.githubusercontent.com/asset.apk"))
+
+        assertFalse(GitHubUpdateChecker.isAllowedApkDownloadUrl("http://github.com/pnct2100/APK-san-ip/releases/download/v1.04/app.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://github.com.evil.com/app.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://evil.com/LTP-TechNet.apk"))
+        assertFalse(GitHubUpdateChecker.isAllowedApkDownloadUrl("not-a-url"))
+
+        assertEquals("v1.04", GitHubUpdateChecker.sanitizeVersionTag("v1.04"))
+        assertEquals("v1.04_.._evil", GitHubUpdateChecker.sanitizeVersionTag("v1.04/../evil"))
+        assertEquals("latest", GitHubUpdateChecker.sanitizeVersionTag("   "))
+
+        assertTrue(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14)))
+        assertFalse(GitHubUpdateChecker.isApkHeaderBytes("<!DOCTYPE html>".toByteArray()))
+        assertFalse(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B)))
+    }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Used only for internal GitHub APK direct updates. Remove with REQUEST_INSTALL_PACKAGES when publishing to Google Play. -->
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
+</paths>

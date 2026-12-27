@@ -116,6 +116,9 @@ fun ChecklistScreen(
     onSignOut: () -> Unit = {},
     onGithubRepoChange: (String) -> Unit = {},
     onCheckGithubUpdate: (String) -> Unit = {},
+    onDownloadGithubUpdate: () -> Unit = {},
+    onCancelGithubDownload: () -> Unit = {},
+    onInstallGithubApk: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onStartAvailableUpdate: () -> Unit = {},
     onCompleteDownloadedUpdate: () -> Unit = {},
@@ -523,29 +526,89 @@ fun ChecklistScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.NewReleases,
-                            contentDescription = null,
-                            tint = EmeraldOk,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Cập nhật miễn phí (GitHub Releases)",
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.NewReleases,
+                                contentDescription = null,
+                                tint = EmeraldOk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Cập nhật trực tiếp từ GitHub (Nội bộ)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        val browserUrl = githubUpdateState.downloadUrl
+                        if (!browserUrl.isNullOrBlank()) {
+                            IconButton(
+                                onClick = { GitHubUpdateChecker.openDownloadUrl(context, browserUrl) },
+                                modifier = Modifier.testTag("open_github_browser_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = "Mở trang tải trên trình duyệt",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
 
                     Text(
                         text = githubUpdateState.message,
                         style = MaterialTheme.typography.bodySmall,
                         color = when (githubUpdateState.status) {
-                            GitHubUpdateStatus.AVAILABLE -> EmeraldOk
+                            GitHubUpdateStatus.AVAILABLE,
+                            GitHubUpdateStatus.READY_TO_INSTALL -> EmeraldOk
                             GitHubUpdateStatus.ERROR -> CoralError
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
+
+                    if (githubUpdateState.status == GitHubUpdateStatus.DOWNLOADING) {
+                        if (githubUpdateState.totalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { githubUpdateState.downloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                    }
+
+                    val notes = githubUpdateState.releaseNotes
+                    if (!notes.isNullOrBlank() &&
+                        (githubUpdateState.status == GitHubUpdateStatus.AVAILABLE ||
+                            githubUpdateState.status == GitHubUpdateStatus.READY_TO_INSTALL)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = notes,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
 
                     OutlinedTextField(
                         value = repoInput,
@@ -564,39 +627,78 @@ fun ChecklistScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        FilledTonalButton(
-                            onClick = { onCheckGithubUpdate(repoInput) },
-                            enabled = githubUpdateState.status != GitHubUpdateStatus.CHECKING,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("check_github_update_button")
-                        ) {
-                            Text(
-                                if (githubUpdateState.status == GitHubUpdateStatus.CHECKING) "Đang kiểm tra..."
-                                else "Kiểm tra GitHub"
-                            )
-                        }
-
-                        val downloadUrl = githubUpdateState.downloadUrl
-                        if (githubUpdateState.status == GitHubUpdateStatus.AVAILABLE && !downloadUrl.isNullOrBlank()) {
-                            Button(
-                                onClick = { GitHubUpdateChecker.openDownloadUrl(context, downloadUrl) },
+                        if (githubUpdateState.status == GitHubUpdateStatus.DOWNLOADING) {
+                            OutlinedButton(
+                                onClick = onCancelGithubDownload,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("cancel_github_download_button")
+                            ) {
+                                Text("Hủy tải bản cập nhật")
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = { onCheckGithubUpdate(repoInput) },
+                                enabled = githubUpdateState.status != GitHubUpdateStatus.CHECKING,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                                    .testTag("download_github_apk_button")
+                                    .testTag("check_github_update_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    if (githubUpdateState.status == GitHubUpdateStatus.CHECKING) "Đang kiểm tra..."
+                                    else "Kiểm tra mới"
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Tải APK ${githubUpdateState.latestTag ?: ""}")
+                            }
+
+                            when (githubUpdateState.status) {
+                                GitHubUpdateStatus.AVAILABLE -> if (!githubUpdateState.downloadUrl.isNullOrBlank()) {
+                                    Button(
+                                        onClick = onDownloadGithubUpdate,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("download_github_apk_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Cập nhật ${githubUpdateState.latestTag ?: ""}")
+                                    }
+                                }
+
+                                GitHubUpdateStatus.READY_TO_INSTALL -> {
+                                    Button(
+                                        onClick = onInstallGithubApk,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("install_github_apk_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Cài đặt ngay")
+                                    }
+                                }
+
+                                else -> Unit
                             }
                         }
                     }
+
+                    Text(
+                        text = "Tự kiểm tra khi mở app • Khi tải xong, Android sẽ hiện hộp thoại xác nhận cài đè.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
