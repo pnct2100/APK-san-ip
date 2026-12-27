@@ -9,9 +9,12 @@ import com.example.data.GitHubUpdateState
 import com.example.data.GitHubUpdateStatus
 import com.example.data.LanScannerEngine
 import com.example.data.NetworkMonitorEngine
+import com.example.data.OnvifQuickConfigEngine
 import com.example.data.QrPayloadParser
+import com.example.data.QuickConfigState
 import com.example.data.SpeedTestEngine
 import com.example.data.SpeedTestState
+import com.example.data.SubnetCalculator
 import com.example.data.TracerouteEngine
 import com.example.data.TracerouteHop
 import com.example.data.WakeOnLan
@@ -113,6 +116,7 @@ class TechNetViewModel @JvmOverloads constructor(
     private val lanEngine = LanScannerEngine(application)
     private val wifiEngine = WifiAnalyzerEngine(application)
     private val monitorEngine = NetworkMonitorEngine { lanEngine.findLanNetwork() }
+    private val quickConfigEngine = OnvifQuickConfigEngine { lanEngine.findLanNetwork() }
     private val speedTestEngine = SpeedTestEngine()
     private val tracerouteEngine = TracerouteEngine()
     private val githubChecker = GitHubUpdateChecker()
@@ -232,6 +236,13 @@ class TechNetViewModel @JvmOverloads constructor(
 
     private val _wolResult = MutableStateFlow<WolResult?>(null)
     val wolResult: StateFlow<WolResult?> = _wolResult.asStateFlow()
+
+    // Quick Camera / NVR ONVIF Configuration
+    private val _quickConfigState = MutableStateFlow(QuickConfigState())
+    val quickConfigState: StateFlow<QuickConfigState> = _quickConfigState.asStateFlow()
+
+    private val _requestedCameraTab = MutableStateFlow<Int?>(null)
+    val requestedCameraTab: StateFlow<Int?> = _requestedCameraTab.asStateFlow()
 
     private var lanScanJob: Job? = null
     private var wifiScanJob: Job? = null
@@ -836,6 +847,158 @@ class TechNetViewModel @JvmOverloads constructor(
                 val mac = d.macAddress?.takeIf { it.isNotBlank() }?.let { " | MAC: $it" } ?: ""
                 appendLine("• ${d.ip} [${d.vendorHint ?: d.category.labelVi}]$mac | Ports: $ports | ${d.rttMs}ms")
             }
+        }
+    }
+
+    fun clearRequestedCameraTab() {
+        _requestedCameraTab.value = null
+    }
+
+    fun updateQuickConfig(transform: (QuickConfigState) -> QuickConfigState) {
+        _quickConfigState.update(transform)
+    }
+
+    fun prefillQuickConfigFromDevice(device: DiscoveredDevice) {
+        val net = _networkInfo.value
+        val onvifUrl = device.onvifUrl.orEmpty()
+        val detectedPort = runCatching {
+            if (onvifUrl.isNotBlank()) java.net.URI(onvifUrl).port.takeIf { it > 0 } else null
+        }.getOrNull() ?: device.openPorts.firstOrNull {
+            it.port == 80 || it.port == 8080 || it.port == 8899 || it.port == 2020
+        }?.port ?: 80
+
+        _quickConfigState.update { cur ->
+            cur.copy(
+                ip = device.ip,
+                port = detectedPort.toString(),
+                onvifUrlOverride = onvifUrl,
+                staticIp = device.ip,
+                gatewayIp = net.gatewayIp.takeIf { it != "--" } ?: cur.gatewayIp,
+                dnsIp = net.dnsServers.firstOrNull() ?: cur.dnsIp,
+                interfaceToken = "",
+                snapshot = null,
+                lastResult = null
+            )
+        }
+        _requestedCameraTab.value = 4
+    }
+
+    fun fillQuickConfigFromCurrentNetwork() {
+        val net = _networkInfo.value
+        _quickConfigState.update { cur ->
+            cur.copy(
+                subnetMask = "255.255.255.0",
+                gatewayIp = net.gatewayIp.takeIf { it != "--" } ?: cur.gatewayIp,
+                dnsIp = net.dnsServers.firstOrNull() ?: "8.8.8.8"
+            )
+        }
+    }
+
+    fun suggestFreeIpForQuickConfig() {
+        val net = _networkInfo.value
+        val occupied = _discoveredDevices.value.map { it.ip }.toMutableSet().apply {
+            if (net.gatewayIp != "--") add(net.gatewayIp)
+            if (net.localIp != "--") add(net.localIp)
+        }
+        val freeIp = OnvifQuickConfigEngine.suggestFreeIp(net.subnetPrefix, occupied)
+        _quickConfigState.update { it.copy(staticIp = freeIp, useDhcp = false) }
+    }
+
+    fun fetchQuickConfigInfo() {
+        val cfg = _quickConfigState.value
+        if (cfg.isBusy) return
+        val portNum = cfg.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _quickConfigState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = quickConfigEngine.fetchDeviceSnapshot(
+                ip = cfg.ip,
+                port = portNum,
+                overrideUrl = cfg.onvifUrlOverride,
+                username = cfg.username,
+                password = cfg.password
+            )
+            _quickConfigState.update { cur ->
+                val snap = result.snapshot
+                val maskFromPrefix = snap?.prefixLength?.takeIf { it in 0..32 }?.let { prefix ->
+                    val maskLong = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+                    SubnetCalculator.longToIpv4(maskLong)
+                }
+                cur.copy(
+                    isBusy = false,
+                    snapshot = snap ?: cur.snapshot,
+                    lastResult = result,
+                    interfaceToken = snap?.interfaceToken ?: cur.interfaceToken,
+                    staticIp = snap?.currentIp ?: cur.staticIp,
+                    subnetMask = maskFromPrefix ?: cur.subnetMask,
+                    useDhcp = snap?.dhcpEnabled ?: cur.useDhcp
+                )
+            }
+        }
+    }
+
+    fun syncQuickConfigTime() {
+        val cfg = _quickConfigState.value
+        if (cfg.isBusy) return
+        val portNum = cfg.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _quickConfigState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = quickConfigEngine.syncSystemTime(
+                ip = cfg.ip,
+                port = portNum,
+                overrideUrl = cfg.onvifUrlOverride,
+                username = cfg.username,
+                password = cfg.password,
+                useNtp = cfg.useNtp,
+                ntpServer = cfg.ntpServer
+            )
+            _quickConfigState.update { it.copy(isBusy = false, lastResult = result) }
+        }
+    }
+
+    fun applyQuickConfigNetwork() {
+        val cfg = _quickConfigState.value
+        if (cfg.isBusy) return
+        val portNum = cfg.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _quickConfigState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = quickConfigEngine.applyNetworkConfig(
+                ip = cfg.ip,
+                port = portNum,
+                overrideUrl = cfg.onvifUrlOverride,
+                username = cfg.username,
+                password = cfg.password,
+                interfaceToken = cfg.interfaceToken,
+                useDhcp = cfg.useDhcp,
+                staticIp = cfg.staticIp,
+                subnetMask = cfg.subnetMask,
+                gatewayIp = cfg.gatewayIp,
+                dnsIp = cfg.dnsIp
+            )
+            _quickConfigState.update { cur ->
+                val newTargetIp = if (result.success && !cfg.useDhcp && SubnetCalculator.parseIpv4ToLong(cfg.staticIp.trim()) != null) {
+                    cfg.staticIp.trim()
+                } else {
+                    cur.ip
+                }
+                cur.copy(isBusy = false, lastResult = result, ip = newTargetIp)
+            }
+        }
+    }
+
+    fun rebootQuickConfigDevice() {
+        val cfg = _quickConfigState.value
+        if (cfg.isBusy) return
+        val portNum = cfg.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _quickConfigState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = quickConfigEngine.rebootDevice(
+                ip = cfg.ip,
+                port = portNum,
+                overrideUrl = cfg.onvifUrlOverride,
+                username = cfg.username,
+                password = cfg.password
+            )
+            _quickConfigState.update { it.copy(isBusy = false, lastResult = result) }
         }
     }
 

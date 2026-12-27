@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,7 +55,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.NetworkMonitorEngine
+import com.example.data.QuickConfigState
+import com.example.model.ActiveNetworkInfo
 import com.example.model.CameraBrand
+import com.example.model.DiscoveredDevice
 import com.example.model.RtspProbeResult
 import com.example.model.VideoCodec
 import com.example.model.VideoResolution
@@ -90,11 +94,31 @@ fun CameraToolsScreen(
     onOpenQrScanner: () -> Unit,
     onPingIp: (String) -> Unit,
     defaultSubnetIp: String = "192.168.1.1",
+    networkInfo: ActiveNetworkInfo = ActiveNetworkInfo(),
+    discoveredDevices: List<DiscoveredDevice> = emptyList(),
+    quickConfigState: QuickConfigState = QuickConfigState(),
+    requestedTab: Int? = null,
+    onTabHandled: () -> Unit = {},
+    onUpdateQuickConfig: ((QuickConfigState) -> QuickConfigState) -> Unit = {},
+    onSelectQuickConfigDevice: (DiscoveredDevice) -> Unit = {},
+    onFetchQuickConfigInfo: () -> Unit = {},
+    onSyncQuickConfigTime: () -> Unit = {},
+    onApplyQuickConfigNetwork: () -> Unit = {},
+    onFillQuickConfigNetwork: () -> Unit = {},
+    onSuggestQuickConfigFreeIp: () -> Unit = {},
+    onRebootQuickConfigDevice: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp")
+    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp", "Cấu hình nhanh")
+
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null && requestedTab in tabs.indices) {
+            selectedTab = requestedTab
+            onTabHandled()
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -110,7 +134,7 @@ fun CameraToolsScreen(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Tạo luồng RTSP, tính dung lượng HDD & tra cứu cổng mặc định",
+                    text = "Cấu hình nhanh giờ/IP tĩnh, RTSP, HDD & sơ đồ mạng",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -637,6 +661,22 @@ fun CameraToolsScreen(
 
             3 -> {
                 SubnetAndCableTab(defaultIp = defaultSubnetIp)
+            }
+
+            4 -> {
+                QuickConfigTab(
+                    state = quickConfigState,
+                    networkInfo = networkInfo,
+                    discoveredDevices = discoveredDevices,
+                    onUpdateState = onUpdateQuickConfig,
+                    onSelectDevice = onSelectQuickConfigDevice,
+                    onFetchInfo = onFetchQuickConfigInfo,
+                    onSyncTime = onSyncQuickConfigTime,
+                    onApplyNetworkConfig = onApplyQuickConfigNetwork,
+                    onFillCurrentNetwork = onFillQuickConfigNetwork,
+                    onSuggestFreeIp = onSuggestQuickConfigFreeIp,
+                    onRebootDevice = onRebootQuickConfigDevice
+                )
             }
         }
     }

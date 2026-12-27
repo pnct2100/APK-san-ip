@@ -4,6 +4,7 @@ import com.example.data.DeviceBrandKey
 import com.example.data.DeviceBrandRegistry
 import com.example.data.GitHubUpdateChecker
 import com.example.data.LanScannerEngine
+import com.example.data.OnvifQuickConfigEngine
 import com.example.data.QrPayloadParser
 import com.example.data.Rj45PinoutReference
 import com.example.data.SpeedTestEngine
@@ -271,5 +272,64 @@ class TechNetLogicTest {
         assertTrue(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14)))
         assertFalse(GitHubUpdateChecker.isApkHeaderBytes("<!DOCTYPE html>".toByteArray()))
         assertFalse(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B)))
+    }
+
+    @Test
+    fun onvifQuickConfig_handlesPosixTzSubnetMaskFreeIpAndSoapXml() {
+        assertEquals("UTC-7", OnvifQuickConfigEngine.buildPosixTimeZone(420))
+        assertEquals("UTC+5", OnvifQuickConfigEngine.buildPosixTimeZone(-300))
+        assertEquals("UTC-5:30", OnvifQuickConfigEngine.buildPosixTimeZone(330))
+        assertEquals("UTC0", OnvifQuickConfigEngine.buildPosixTimeZone(0))
+
+        assertEquals(24, OnvifQuickConfigEngine.subnetMaskToPrefixLength("255.255.255.0"))
+        assertEquals(28, OnvifQuickConfigEngine.subnetMaskToPrefixLength("255.255.255.240"))
+        assertEquals(16, OnvifQuickConfigEngine.subnetMaskToPrefixLength("255.255.0.0"))
+        assertEquals(32, OnvifQuickConfigEngine.subnetMaskToPrefixLength("255.255.255.255"))
+        assertNull(OnvifQuickConfigEngine.subnetMaskToPrefixLength("255.0.255.0"))
+        assertNull(OnvifQuickConfigEngine.subnetMaskToPrefixLength("invalid"))
+
+        assertEquals(
+            "192.168.1.103",
+            OnvifQuickConfigEngine.suggestFreeIp("192.168.1", setOf("192.168.1.101", "192.168.1.102"))
+        )
+
+        assertEquals("a&amp;b&lt;c&gt;&quot;d&quot;&apos;", OnvifQuickConfigEngine.xmlEscape("a&b<c>\"d\"'"))
+
+        val manualSoap = OnvifQuickConfigEngine.buildSetSystemTimeManualSoap(2026, 12, 27, 2, 21, 5, "UTC-7", false)
+        assertTrue(manualSoap.contains("<tds:DateTimeType>Manual</tds:DateTimeType>"))
+        assertTrue(manualSoap.contains("<tt:TZ>UTC-7</tt:TZ>"))
+        assertTrue(manualSoap.contains("<tt:Year>2026</tt:Year>"))
+
+        val ntpDnsSoap = OnvifQuickConfigEngine.buildSetNtpSoap("vn.pool.ntp.org")
+        assertTrue(ntpDnsSoap.contains("<tt:DNSname>vn.pool.ntp.org</tt:DNSname>"))
+        val ntpIpSoap = OnvifQuickConfigEngine.buildSetNtpSoap("129.6.15.28")
+        assertTrue(ntpIpSoap.contains("<tt:IPv4Address>129.6.15.28</tt:IPv4Address>"))
+
+        val staticSoap = OnvifQuickConfigEngine.buildSetIpv4Soap("eth0", false, "192.168.1.108", 24)
+        assertTrue(staticSoap.contains("<tds:InterfaceToken>eth0</tds:InterfaceToken>"))
+        assertTrue(staticSoap.contains("<tt:Address>192.168.1.108</tt:Address>"))
+        assertTrue(staticSoap.contains("<tt:PrefixLength>24</tt:PrefixLength>"))
+        assertTrue(staticSoap.contains("<tt:DHCP>false</tt:DHCP>"))
+
+        val dhcpSoap = OnvifQuickConfigEngine.buildSetIpv4Soap("eth0", true, "192.168.1.108", 24)
+        assertFalse(dhcpSoap.contains("<tt:Manual>"))
+        assertTrue(dhcpSoap.contains("<tt:DHCP>true</tt:DHCP>"))
+
+        val sampleNetXml = """
+            <tds:GetNetworkInterfacesResponse>
+              <tds:NetworkInterfaces token="eth0">
+                <tt:Info><tt:HwAddress>aa:bb:cc:dd:ee:ff</tt:HwAddress></tt:Info>
+                <tt:IPv4><tt:Config><tt:Manual><tt:Address>192.168.1.64</tt:Address><tt:PrefixLength>24</tt:PrefixLength></tt:Manual><tt:DHCP>false</tt:DHCP></tt:Config></tt:IPv4>
+              </tds:NetworkInterfaces>
+            </tds:GetNetworkInterfacesResponse>
+        """.trimIndent()
+        assertEquals("eth0", OnvifQuickConfigEngine.parseNetworkInterfaceToken(sampleNetXml))
+        val ipv4Block = OnvifQuickConfigEngine.extractXmlBlock(sampleNetXml, "IPv4").orEmpty()
+        assertEquals("192.168.1.64", OnvifQuickConfigEngine.parseXmlTagValue(ipv4Block, "Address"))
+        assertEquals("24", OnvifQuickConfigEngine.parseXmlTagValue(ipv4Block, "PrefixLength"))
+        assertEquals("false", OnvifQuickConfigEngine.parseXmlTagValue(ipv4Block, "DHCP"))
+
+        val faultXml = "<s:Fault><s:Reason><s:Text xml:lang=\"en\">Not Authorized</s:Text></s:Reason></s:Fault>"
+        assertEquals("Not Authorized", OnvifQuickConfigEngine.parseSoapFaultReason(faultXml))
     }
 }

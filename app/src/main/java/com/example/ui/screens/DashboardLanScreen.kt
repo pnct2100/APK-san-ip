@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.SettingsInputComponent
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AssistChip
@@ -124,6 +125,7 @@ fun DashboardLanScreen(
     onDeepPortScan: (String) -> Unit,
     onCopyDevicesReport: () -> Unit = {},
     onSendWol: (String) -> Unit = {},
+    onOpenQuickConfigForDevice: (DiscoveredDevice) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -846,6 +848,30 @@ fun DashboardLanScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text("Bật máy từ xa (Wake-on-LAN)")
+                    }
+                }
+
+                if (device.category == DeviceCategory.CAMERA ||
+                    device.category == DeviceCategory.NVR_DVR ||
+                    device.onvifUrl != null ||
+                    device.openPorts.any { it.port == 554 || it.port == 8000 || it.port == 37777 || it.port == 8899 }
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            selectedDevice = null
+                            onOpenQuickConfigForDevice(device)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sheet_quick_config_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Cấu hình nhanh (Giờ / IP tĩnh)")
                     }
                 }
             }

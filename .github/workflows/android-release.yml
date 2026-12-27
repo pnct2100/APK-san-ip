@@ -97,13 +97,15 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới (v1.04):**
-            - **Cập nhật trực tiếp từ GitHub ngay trong app (dành cho nội bộ):** Tự động kiểm tra bản mới khi mở app, hiện thông báo 1 chạm, tải APK trực tiếp có thanh tiến trình `% / MB`, xem ghi chú phiên bản và tự mở trình cài đặt Android khi tải xong.
-            - Giữ nút dự phòng mở trang GitHub trên trình duyệt nếu cần.
-            - Tích hợp kiểm tra an toàn liên kết HTTPS từ GitHub và xác thực cấu trúc file APK trước khi cài đặt.
+            **Tính năng mới (v1.05):**
+            - **Cấu hình nhanh Camera / Đầu ghi qua ONVIF** (tab Camera → Cấu hình nhanh, hoặc mở trực tiếp từ thiết bị vừa quét LAN):
+              - Đọc nhanh thông tin hãng, model, firmware, serial, giờ thiết bị, IP/DHCP hiện tại và card mạng.
+              - **Đồng bộ thời gian 1 chạm** theo giờ điện thoại (tự đổi đúng múi giờ POSIX, vd `UTC-7` cho Việt Nam) hoặc bật đồng bộ **NTP** (`vn.pool.ntp.org`, `time.google.com`...).
+              - **Setup IP tĩnh / DHCP nhanh** kèm gợi ý IP trống trong mạng, lấy Gateway/DNS hiện tại, hộp thoại xác nhận trước khi đổi IP và hỗ trợ **khởi động lại thiết bị (Reboot)**.
+              - Hỗ trợ xác thực **ONVIF WS-Security PasswordDigest** và tự fallback **HTTP Digest** qua mạng Wi-Fi nội bộ.
 
-            **Từ v1.03:**
-            - Speed Test + khuyến nghị băng thông camera, Traceroute, Wake-on-LAN, tính Subnet/CIDR IPv4, sơ đồ bấm dây RJ-45 T-568A/B, sao chép danh sách thiết bị LAN và các bản sửa lỗi CameraX/RTSP/DeepPortScan.
+            **Từ v1.04:**
+            - Cập nhật trực tiếp từ GitHub ngay trong app (bản nội bộ), tự kiểm tra khi mở app, tải APK có thanh tiến trình và tự mở trình cài đặt Android.
 
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk

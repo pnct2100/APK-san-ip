@@ -244,6 +244,8 @@ private fun AuthenticatedTechNetShell(
     val wolMacInput by viewModel.wolMacInput.collectAsStateWithLifecycle()
     val wolBroadcastInput by viewModel.wolBroadcastInput.collectAsStateWithLifecycle()
     val wolResult by viewModel.wolResult.collectAsStateWithLifecycle()
+    val quickConfigState by viewModel.quickConfigState.collectAsStateWithLifecycle()
+    val requestedCameraTab by viewModel.requestedCameraTab.collectAsStateWithLifecycle()
 
     val siteRecordsState: SiteRecordsUiState = if (siteRecordsViewModel != null) {
         siteRecordsViewModel.recordsState.collectAsStateWithLifecycle().value
@@ -461,6 +463,10 @@ private fun AuthenticatedTechNetShell(
                                 },
                                 onSendWol = { mac ->
                                     viewModel.sendWolForDevice(mac)
+                                },
+                                onOpenQuickConfigForDevice = { device ->
+                                    viewModel.prefillQuickConfigFromDevice(device)
+                                    navigateTopLevel(ToolsRoute)
                                 }
                             )
                         }
@@ -527,7 +533,20 @@ private fun AuthenticatedTechNetShell(
                                     navigateTopLevel(MonitorRoute)
                                 },
                                 defaultSubnetIp = networkInfo.gatewayIp.takeIf { it != "--" }
-                                    ?: "${networkInfo.subnetPrefix}.1"
+                                    ?: "${networkInfo.subnetPrefix}.1",
+                                networkInfo = networkInfo,
+                                discoveredDevices = discoveredDevices,
+                                quickConfigState = quickConfigState,
+                                requestedTab = requestedCameraTab,
+                                onTabHandled = viewModel::clearRequestedCameraTab,
+                                onUpdateQuickConfig = viewModel::updateQuickConfig,
+                                onSelectQuickConfigDevice = viewModel::prefillQuickConfigFromDevice,
+                                onFetchQuickConfigInfo = viewModel::fetchQuickConfigInfo,
+                                onSyncQuickConfigTime = viewModel::syncQuickConfigTime,
+                                onApplyQuickConfigNetwork = viewModel::applyQuickConfigNetwork,
+                                onFillQuickConfigNetwork = viewModel::fillQuickConfigFromCurrentNetwork,
+                                onSuggestQuickConfigFreeIp = viewModel::suggestFreeIpForQuickConfig,
+                                onRebootQuickConfigDevice = viewModel::rebootQuickConfigDevice
                             )
                         }
 

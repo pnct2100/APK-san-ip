@@ -12,11 +12,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.NetworkMonitorEngine
+import com.example.data.OnvifQuickConfigEngine
+import com.example.data.QuickConfigState
 import com.example.data.SpeedTestState
 import com.example.data.WakeOnLan
+import com.example.model.ActiveNetworkInfo
 import com.example.ui.TechNetViewModel
+import com.example.ui.screens.QuickConfigTab
 import com.example.ui.screens.SpeedAndTracerouteTab
 import com.example.ui.screens.SubnetAndCableTab
 import com.example.ui.theme.TechNetTheme
@@ -135,5 +143,66 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("run_traceroute_button").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("send_wol_button"))
     composeTestRule.onNodeWithTag("send_wol_button").assertIsDisplayed()
+  }
+
+  @Test
+  fun `onvifQuickConfigEngine rejects invalid ip port and subnet mask`() = runTest {
+    val engine = OnvifQuickConfigEngine()
+    val badIp = engine.fetchDeviceSnapshot("999.1.1.1", 80, "", "admin", "")
+    assertFalse(badIp.success)
+    assertTrue(badIp.message.contains("IP"))
+
+    val badPort = engine.syncSystemTime("192.168.1.64", 70000, "", "admin", "", false, "")
+    assertFalse(badPort.success)
+    assertTrue(badPort.message.contains("65535"))
+
+    val badMask = engine.applyNetworkConfig(
+      ip = "192.168.1.64",
+      port = 80,
+      overrideUrl = "",
+      username = "admin",
+      password = "",
+      interfaceToken = "eth0",
+      useDhcp = false,
+      staticIp = "192.168.1.108",
+      subnetMask = "255.0.255.0",
+      gatewayIp = "192.168.1.1",
+      dnsIp = "8.8.8.8"
+    )
+    assertFalse(badMask.success)
+    assertTrue(badMask.message.contains("Subnet Mask"))
+  }
+
+  @Test
+  fun `quickConfigTab switches between manual and ntp time modes and renders ip button`() {
+    composeTestRule.setContent {
+      TechNetTheme(darkTheme = true) {
+        var state by remember { mutableStateOf(QuickConfigState()) }
+        QuickConfigTab(
+          state = state,
+          networkInfo = ActiveNetworkInfo(subnetPrefix = "192.168.1", gatewayIp = "192.168.1.1"),
+          discoveredDevices = emptyList(),
+          onUpdateState = { transform -> state = transform(state) },
+          onSelectDevice = {},
+          onFetchInfo = {},
+          onSyncTime = {},
+          onApplyNetworkConfig = {},
+          onFillCurrentNetwork = {},
+          onSuggestFreeIp = {},
+          onRebootDevice = {}
+        )
+      }
+    }
+
+    val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("quick_fetch_info_button"))
+    composeTestRule.onNodeWithTag("quick_fetch_info_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("time_mode_ntp_chip"))
+    composeTestRule.onNodeWithTag("time_mode_ntp_chip").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("quick_ntp_input"))
+    composeTestRule.onNodeWithTag("quick_ntp_input").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("quick_apply_ip_button"))
+    composeTestRule.onNodeWithTag("quick_apply_ip_button").performScrollTo().assertIsDisplayed()
   }
 }
