@@ -33,7 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -46,6 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.SpeedTestState
+import com.example.data.TracerouteHop
+import com.example.data.WolResult
 import com.example.model.ActiveNetworkInfo
 import com.example.model.DiscoveredDevice
 import com.example.model.DnsLookupResult
@@ -70,16 +73,29 @@ fun NetworkMonitorScreen(
     dnsDomainInput: String,
     dnsResult: DnsLookupResult?,
     isResolvingDns: Boolean,
+    speedTestState: SpeedTestState,
+    tracerouteTarget: String,
+    tracerouteHops: List<TracerouteHop>,
+    isTracingRoute: Boolean,
+    wolMacInput: String,
+    wolBroadcastInput: String,
+    wolResult: WolResult?,
     onPingTargetChange: (String) -> Unit,
     onTogglePing: () -> Unit,
     onPortScanTargetChange: (String) -> Unit,
     onRunPortScan: () -> Unit,
     onDnsDomainChange: (String) -> Unit,
     onRunDnsLookup: () -> Unit,
+    onToggleSpeedTest: () -> Unit,
+    onTracerouteTargetChange: (String) -> Unit,
+    onToggleTraceroute: () -> Unit,
+    onWolMacChange: (String) -> Unit,
+    onWolBroadcastChange: (String) -> Unit,
+    onSendWol: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Ping Giám sát", "Quét Port", "Tra cứu DNS")
+    val tabs = listOf("Ping", "Quét Port", "DNS / DDNS", "Tốc độ & WoL")
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -88,13 +104,16 @@ fun NetworkMonitorScreen(
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "Kiểm tra độ ổn định đường truyền, jitter, mất gói và mở port NAT",
+                text = "Ping, Quét Port, DNS, Speed Test, Traceroute & Wake-on-LAN",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = selectedTab,
+            edgePadding = 12.dp
+        ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTab == index,
@@ -457,6 +476,24 @@ fun NetworkMonitorScreen(
                         }
                     }
                 }
+            }
+
+            3 -> {
+                SpeedAndTracerouteTab(
+                    speedTestState = speedTestState,
+                    tracerouteTarget = tracerouteTarget,
+                    tracerouteHops = tracerouteHops,
+                    isTracingRoute = isTracingRoute,
+                    wolMacInput = wolMacInput,
+                    wolBroadcastInput = wolBroadcastInput,
+                    wolResult = wolResult,
+                    onToggleSpeedTest = onToggleSpeedTest,
+                    onTracerouteTargetChange = onTracerouteTargetChange,
+                    onToggleTraceroute = onToggleTraceroute,
+                    onWolMacChange = onWolMacChange,
+                    onWolBroadcastChange = onWolBroadcastChange,
+                    onSendWol = onSendWol
+                )
             }
         }
     }

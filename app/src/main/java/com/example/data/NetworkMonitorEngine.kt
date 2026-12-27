@@ -106,6 +106,13 @@ class NetworkMonitorEngine(
                 messageVi = "Vui lòng nhập địa chỉ IP của camera hoặc đầu ghi."
             )
         }
+        if (port !in 1..65535) {
+            return@withContext RtspProbeResult(
+                isReachable = false,
+                statusLine = "Cổng không hợp lệ",
+                messageVi = "Vui lòng nhập cổng RTSP từ 1 đến 65535 (mặc định 554)."
+            )
+        }
 
         try {
             val start = System.nanoTime()

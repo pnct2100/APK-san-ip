@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
@@ -120,6 +122,8 @@ fun DashboardLanScreen(
     onPingIp: (String) -> Unit,
     onOpenRtspForDevice: (DiscoveredDevice) -> Unit,
     onDeepPortScan: (String) -> Unit,
+    onCopyDevicesReport: () -> Unit = {},
+    onSendWol: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -552,6 +556,20 @@ fun DashboardLanScreen(
                         modifier = Modifier.testTag("filter_${filter.name.lowercase()}")
                     )
                 }
+                if (discoveredDevices.isNotEmpty()) {
+                    AssistChip(
+                        onClick = onCopyDevicesReport,
+                        label = { Text("Sao chép DS") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier.testTag("copy_lan_report_chip")
+                    )
+                }
             }
         }
 
@@ -612,6 +630,7 @@ fun DashboardLanScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -806,6 +825,27 @@ fun DashboardLanScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Test RTSP")
                         }
+                    }
+                }
+
+                if (!device.macAddress.isNullOrBlank()) {
+                    FilledTonalButton(
+                        onClick = {
+                            val mac = device.macAddress
+                            selectedDevice = null
+                            onSendWol(mac)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sheet_wol_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Bật máy từ xa (Wake-on-LAN)")
                     }
                 }
             }

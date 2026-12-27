@@ -595,7 +595,13 @@ class LanScannerEngine(private val context: Context) {
     }
 
     suspend fun deepPortScan(ip: String): List<PortInfo> = withContext(Dispatchers.IO) {
+        val cleanIp = ip.trim()
+        if (cleanIp.isBlank()) return@withContext emptyList()
         val lanNetwork = findLanNetwork()
+        val localIp = getActiveNetworkInfo().localIp
+        val localBindAddress = runCatching {
+            if (localIp.count { it == '.' } == 3) InetAddress.getByName(localIp) else null
+        }.getOrNull()
         val targetPorts = listOf(
             21 to "FTP",
             22 to "SSH",
@@ -624,10 +630,20 @@ class LanScannerEngine(private val context: Context) {
             55555 to "Camera Debug"
         )
         coroutineScope {
+            val semaphore = Semaphore(12)
             targetPorts.map { (port, label) ->
                 async {
-                    val rtt = probeTcpPort(ip, port, timeoutMs = 600, lanNetwork = lanNetwork)
-                    if (rtt >= 0) PortInfo(port, label, isOpen = true) else null
+                    semaphore.withPermit {
+                        if (!isActive) return@withPermit null
+                        val rtt = probeTcpPort(
+                            ip = cleanIp,
+                            port = port,
+                            timeoutMs = 650,
+                            lanNetwork = lanNetwork,
+                            localBindAddress = localBindAddress
+                        )
+                        if (rtt >= 0) PortInfo(port, label, isOpen = true) else null
+                    }
                 }
             }.awaitAll().filterNotNull().sortedBy { it.port }
         }

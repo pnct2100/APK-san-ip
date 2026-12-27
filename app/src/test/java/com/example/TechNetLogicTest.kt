@@ -5,11 +5,18 @@ import com.example.data.DeviceBrandRegistry
 import com.example.data.GitHubUpdateChecker
 import com.example.data.LanScannerEngine
 import com.example.data.QrPayloadParser
+import com.example.data.Rj45PinoutReference
+import com.example.data.SpeedTestEngine
+import com.example.data.SubnetCalculator
+import com.example.data.TracerouteEngine
+import com.example.data.WakeOnLan
 import com.example.model.CameraBrand
 import com.example.model.QrContentType
 import com.example.ui.StorageCalcState
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +86,7 @@ class TechNetLogicTest {
 
         assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v3.1", "3.0"))
         assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("4.0.0", "3.0"))
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.03", "1.02"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v3.0", "3.0"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v2.5", "3.0"))
     }
@@ -90,5 +98,158 @@ class TechNetLogicTest {
         assertEquals(DeviceBrandKey.TPLINK, DeviceBrandRegistry.resolveBrand(macAddress = "50:c7:bf:aa:bb:cc"))
         assertEquals(DeviceBrandKey.VIETTEL, DeviceBrandRegistry.resolveBrand(ssid = "Viettel_5G_PhongKhach"))
         assertEquals(DeviceBrandKey.RUIJIE, DeviceBrandRegistry.resolveBrand(macAddress = "58:69:6c:01:02:03"))
+    }
+
+    @Test
+    fun subnetCalculator_computesCommonCidrsAndEdgeCases() {
+        val c24 = SubnetCalculator.calculate("192.168.1.42", 24)
+        assertNull(c24.error)
+        assertEquals("192.168.1.0", c24.networkAddress)
+        assertEquals("192.168.1.255", c24.broadcastAddress)
+        assertEquals("255.255.255.0", c24.subnetMask)
+        assertEquals("0.0.0.255", c24.wildcardMask)
+        assertEquals("192.168.1.1", c24.firstUsableIp)
+        assertEquals("192.168.1.254", c24.lastUsableIp)
+        assertEquals(254L, c24.usableHosts)
+        assertTrue(c24.ipScopeLabel.contains("Class C"))
+
+        val c28 = SubnetCalculator.calculate("10.0.5.19", 28)
+        assertNull(c28.error)
+        assertEquals("10.0.5.16", c28.networkAddress)
+        assertEquals("10.0.5.31", c28.broadcastAddress)
+        assertEquals("255.255.255.240", c28.subnetMask)
+        assertEquals("10.0.5.17", c28.firstUsableIp)
+        assertEquals("10.0.5.30", c28.lastUsableIp)
+        assertEquals(14L, c28.usableHosts)
+        assertTrue(c28.ipScopeLabel.contains("Class A"))
+
+        val c30 = SubnetCalculator.calculate("172.16.10.2", 30)
+        assertEquals("172.16.10.0", c30.networkAddress)
+        assertEquals("172.16.10.3", c30.broadcastAddress)
+        assertEquals(2L, c30.usableHosts)
+        assertTrue(c30.ipScopeLabel.contains("Class B"))
+
+        val c31 = SubnetCalculator.calculate("10.1.1.0", 31)
+        assertEquals(2L, c31.usableHosts)
+        assertEquals("10.1.1.0", c31.firstUsableIp)
+        assertEquals("10.1.1.1", c31.lastUsableIp)
+
+        val c32 = SubnetCalculator.calculate("8.8.8.8", 32)
+        assertEquals(1L, c32.usableHosts)
+        assertEquals("8.8.8.8", c32.firstUsableIp)
+        assertEquals("8.8.8.8", c32.lastUsableIp)
+        assertTrue(c32.ipScopeLabel.contains("WAN"))
+
+        val c0 = SubnetCalculator.calculate("192.0.2.1", 0)
+        assertEquals("0.0.0.0", c0.subnetMask)
+        assertEquals("255.255.255.255", c0.wildcardMask)
+        assertEquals(4294967296L, c0.totalAddresses)
+
+        assertTrue(SubnetCalculator.calculate("127.0.0.1", 8).ipScopeLabel.contains("Loopback"))
+        assertTrue(SubnetCalculator.calculate("169.254.10.2", 16).ipScopeLabel.contains("APIPA"))
+        assertTrue(SubnetCalculator.calculate("239.255.255.250", 32).ipScopeLabel.contains("Multicast"))
+
+        assertNotNull(SubnetCalculator.calculate("999.168.1.1", 24).error)
+        assertNotNull(SubnetCalculator.calculate("192.168.1", 24).error)
+        assertNotNull(SubnetCalculator.calculate("", 24).error)
+        assertNotNull(SubnetCalculator.calculate("192.168.1.abc", 24).error)
+    }
+
+    @Test
+    fun wakeOnLan_parsesMacFormatsAndBuildsValid102ByteMagicPacket() {
+        val expectedMac = byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0x11, 0x22, 0x33)
+        assertArrayEquals(expectedMac, WakeOnLan.parseMacBytes("aa:bb:cc:11:22:33"))
+        assertArrayEquals(expectedMac, WakeOnLan.parseMacBytes("AA-BB-CC-11-22-33"))
+        assertArrayEquals(expectedMac, WakeOnLan.parseMacBytes(" aabb.cc11.2233 "))
+
+        assertNull(WakeOnLan.parseMacBytes("AA:BB:CC:11:22"))
+        assertNull(WakeOnLan.parseMacBytes("GG:BB:CC:11:22:33"))
+        assertNull(WakeOnLan.parseMacBytes(""))
+
+        val packet = WakeOnLan.buildMagicPacket(expectedMac)
+        assertEquals(102, packet.size)
+        for (i in 0 until 6) {
+            assertEquals(0xFF.toByte(), packet[i])
+        }
+        for (rep in 0 until 16) {
+            val slice = packet.copyOfRange(6 + rep * 6, 12 + rep * 6)
+            assertArrayEquals(expectedMac, slice)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun wakeOnLan_buildMagicPacketRejectsWrongMacLength() {
+        WakeOnLan.buildMagicPacket(byteArrayOf(0x01, 0x02, 0x03))
+    }
+
+    @Test
+    fun speedTestEngine_evaluatesAllCctvBandwidthTiers() {
+        assertTrue(SpeedTestEngine.evaluateCctvBandwidth(80.0).startsWith("Rất tốt"))
+        assertTrue(SpeedTestEngine.evaluateCctvBandwidth(25.0).startsWith("Tốt"))
+        assertTrue(SpeedTestEngine.evaluateCctvBandwidth(10.0).startsWith("Khá"))
+        assertTrue(SpeedTestEngine.evaluateCctvBandwidth(3.0).startsWith("Yếu"))
+    }
+
+    @Test
+    fun tracerouteEngine_parsesHopReplyTargetAndTimeout() {
+        val intermediate = TracerouteEngine.parsePingTtlOutput(
+            output = "From 192.168.1.1 icmp_seq=1 Time to live exceeded",
+            ttl = 1,
+            targetIp = "8.8.8.8"
+        )
+        assertEquals(1, intermediate.ttl)
+        assertEquals("192.168.1.1", intermediate.ip)
+        assertFalse(intermediate.reachedTarget)
+
+        val matchedFrom = TracerouteEngine.parsePingTtlOutput(
+            output = "From 8.8.8.8 icmp_seq=1 Time to live exceeded",
+            ttl = 9,
+            targetIp = "8.8.8.8"
+        )
+        assertTrue(matchedFrom.reachedTarget)
+
+        val reply = TracerouteEngine.parsePingTtlOutput(
+            output = "64 bytes from dns.google (8.8.8.8): icmp_seq=1 ttl=118 time=18.4 ms",
+            ttl = 10,
+            targetIp = "8.8.8.8"
+        )
+        assertEquals("8.8.8.8", reply.ip)
+        assertEquals(18L, reply.rttMs)
+        assertTrue(reply.reachedTarget)
+
+        val subMsReply = TracerouteEngine.parsePingTtlOutput(
+            output = "64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time<1 ms",
+            ttl = 5,
+            targetIp = "1.1.1.1"
+        )
+        assertEquals("1.1.1.1", subMsReply.ip)
+        assertEquals(1L, subMsReply.rttMs)
+        assertTrue(subMsReply.reachedTarget)
+
+        val timeout = TracerouteEngine.parsePingTtlOutput(
+            output = "1 packets transmitted, 0 received, 100% packet loss",
+            ttl = 3,
+            targetIp = "8.8.8.8"
+        )
+        assertNull(timeout.ip)
+        assertNull(timeout.rttMs)
+        assertFalse(timeout.reachedTarget)
+    }
+
+    @Test
+    fun rj45PinoutReference_definesEightPinsAndSwapsOrangeGreenBetweenAAndB() {
+        assertEquals((1..8).toList(), Rj45PinoutReference.t568B.map { it.pin })
+        assertEquals((1..8).toList(), Rj45PinoutReference.t568A.map { it.pin })
+
+        assertEquals(Rj45PinoutReference.t568B[0].colorNameVi, Rj45PinoutReference.t568A[2].colorNameVi)
+        assertEquals(Rj45PinoutReference.t568B[1].colorNameVi, Rj45PinoutReference.t568A[5].colorNameVi)
+        assertEquals(Rj45PinoutReference.t568B[2].colorNameVi, Rj45PinoutReference.t568A[0].colorNameVi)
+        assertEquals(Rj45PinoutReference.t568B[5].colorNameVi, Rj45PinoutReference.t568A[1].colorNameVi)
+
+        // PoE Mode B pins (4, 5, 7, 8) stay identical across T-568A and T-568B
+        for (idx in listOf(3, 4, 6, 7)) {
+            assertEquals(Rj45PinoutReference.t568B[idx].colorNameVi, Rj45PinoutReference.t568A[idx].colorNameVi)
+            assertTrue(Rj45PinoutReference.t568B[idx].poeNote.contains("PoE"))
+        }
     }
 }

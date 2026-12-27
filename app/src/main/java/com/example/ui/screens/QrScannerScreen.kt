@@ -93,6 +93,8 @@ fun QrScannerScreen(
     }
     var torchEnabled by remember { mutableStateOf(false) }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
+    var hasActiveResult by remember { mutableStateOf(lastQrResult != null) }
+    hasActiveResult = lastQrResult != null
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -133,8 +135,11 @@ fun QrScannerScreen(
             if (hasCameraPermission) {
                 IconButton(
                     onClick = {
-                        torchEnabled = !torchEnabled
-                        cameraRef?.cameraControl?.enableTorch(torchEnabled)
+                        val next = !torchEnabled
+                        runCatching {
+                            cameraRef?.cameraControl?.enableTorch(next)
+                            torchEnabled = next
+                        }
                     },
                     modifier = Modifier.testTag("qr_torch_button")
                 ) {
@@ -173,11 +178,13 @@ fun QrScannerScreen(
             ) {
                 val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
                 val barcodeScanner = remember { BarcodeScanning.getClient() }
+                var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
                 DisposableEffect(Unit) {
                     onDispose {
-                        analysisExecutor.shutdown()
-                        barcodeScanner.close()
+                        runCatching { cameraProviderRef?.unbindAll() }
+                        runCatching { analysisExecutor.shutdownNow() }
+                        runCatching { barcodeScanner.close() }
                     }
                 }
 
@@ -186,7 +193,9 @@ fun QrScannerScreen(
                         val previewView = PreviewView(ctx)
                         val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                         cameraProviderFuture.addListener({
-                            val cameraProvider = cameraProviderFuture.get()
+                            val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
+                                ?: return@addListener
+                            cameraProviderRef = cameraProvider
                             val preview = Preview.Builder().build().also {
                                 it.surfaceProvider = previewView.surfaceProvider
                             }
@@ -199,7 +208,7 @@ fun QrScannerScreen(
 
                             analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                                 val mediaImage = imageProxy.image
-                                if (mediaImage != null) {
+                                if (mediaImage != null && !hasActiveResult) {
                                     val inputImage = InputImage.fromMediaImage(
                                         mediaImage,
                                         imageProxy.imageInfo.rotationDegrees
@@ -207,7 +216,7 @@ fun QrScannerScreen(
                                     barcodeScanner.process(inputImage)
                                         .addOnSuccessListener { barcodes ->
                                             val firstRaw = barcodes.firstOrNull()?.rawValue
-                                            if (!firstRaw.isNullOrBlank()) {
+                                            if (!firstRaw.isNullOrBlank() && !hasActiveResult) {
                                                 onQrDetected(firstRaw)
                                             }
                                         }

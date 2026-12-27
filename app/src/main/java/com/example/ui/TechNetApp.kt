@@ -70,9 +70,11 @@ import com.example.ui.screens.DashboardLanScreen
 import com.example.ui.screens.NetworkMonitorScreen
 import com.example.ui.screens.QrScannerScreen
 import com.example.ui.screens.WifiAnalyzerScreen
+import com.example.ui.components.copyToClipboard
 import com.example.ui.screens.authStateFlow
 import com.example.ui.screens.signOutFromGoogle
 import com.example.ui.theme.TechNetTheme
+import kotlinx.coroutines.launch
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
@@ -231,6 +233,14 @@ private fun AuthenticatedTechNetShell(
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
 
+    val speedTestState by viewModel.speedTestState.collectAsStateWithLifecycle()
+    val tracerouteTarget by viewModel.tracerouteTarget.collectAsStateWithLifecycle()
+    val tracerouteHops by viewModel.tracerouteHops.collectAsStateWithLifecycle()
+    val isTracingRoute by viewModel.isTracingRoute.collectAsStateWithLifecycle()
+    val wolMacInput by viewModel.wolMacInput.collectAsStateWithLifecycle()
+    val wolBroadcastInput by viewModel.wolBroadcastInput.collectAsStateWithLifecycle()
+    val wolResult by viewModel.wolResult.collectAsStateWithLifecycle()
+
     val siteRecordsState: SiteRecordsUiState = if (siteRecordsViewModel != null) {
         siteRecordsViewModel.recordsState.collectAsStateWithLifecycle().value
     } else {
@@ -281,6 +291,11 @@ private fun AuthenticatedTechNetShell(
         val msg = recordActionMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message = msg)
         siteRecordsViewModel?.clearMessage()
+    }
+
+    LaunchedEffect(wolResult) {
+        val res = wolResult ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message = res.message)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -396,7 +411,16 @@ private fun AuthenticatedTechNetShell(
                                     viewModel.prefillCameraFromDevice(device)
                                     navigateTopLevel(ToolsRoute)
                                 },
-                                onDeepPortScan = viewModel::runDeepPortScanForDevice
+                                onDeepPortScan = viewModel::runDeepPortScanForDevice,
+                                onCopyDevicesReport = {
+                                    copyToClipboard(context, "Danh sách LAN", viewModel.buildLanDevicesReportText())
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Đã sao chép danh sách ${discoveredDevices.size} thiết bị LAN")
+                                    }
+                                },
+                                onSendWol = { mac ->
+                                    viewModel.sendWolForDevice(mac)
+                                }
                             )
                         }
 
@@ -424,12 +448,25 @@ private fun AuthenticatedTechNetShell(
                                 dnsDomainInput = dnsDomainInput,
                                 dnsResult = dnsResult,
                                 isResolvingDns = isResolvingDns,
+                                speedTestState = speedTestState,
+                                tracerouteTarget = tracerouteTarget,
+                                tracerouteHops = tracerouteHops,
+                                isTracingRoute = isTracingRoute,
+                                wolMacInput = wolMacInput,
+                                wolBroadcastInput = wolBroadcastInput,
+                                wolResult = wolResult,
                                 onPingTargetChange = viewModel::updatePingTarget,
                                 onTogglePing = viewModel::togglePingMonitor,
                                 onPortScanTargetChange = viewModel::updatePortScanTarget,
                                 onRunPortScan = viewModel::runPortScan,
                                 onDnsDomainChange = viewModel::updateDnsDomain,
-                                onRunDnsLookup = viewModel::runDnsLookup
+                                onRunDnsLookup = viewModel::runDnsLookup,
+                                onToggleSpeedTest = viewModel::toggleSpeedTest,
+                                onTracerouteTargetChange = viewModel::updateTracerouteTarget,
+                                onToggleTraceroute = viewModel::toggleTraceroute,
+                                onWolMacChange = viewModel::updateWolMac,
+                                onWolBroadcastChange = viewModel::updateWolBroadcast,
+                                onSendWol = viewModel::sendWol
                             )
                         }
 
@@ -447,7 +484,9 @@ private fun AuthenticatedTechNetShell(
                                 onPingIp = { ip ->
                                     viewModel.startPingToHost(ip)
                                     navigateTopLevel(MonitorRoute)
-                                }
+                                },
+                                defaultSubnetIp = networkInfo.gatewayIp.takeIf { it != "--" }
+                                    ?: "${networkInfo.subnetPrefix}.1"
                             )
                         }
 

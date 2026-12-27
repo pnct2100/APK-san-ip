@@ -10,7 +10,13 @@ import com.example.data.GitHubUpdateStatus
 import com.example.data.LanScannerEngine
 import com.example.data.NetworkMonitorEngine
 import com.example.data.QrPayloadParser
+import com.example.data.SpeedTestEngine
+import com.example.data.SpeedTestState
+import com.example.data.TracerouteEngine
+import com.example.data.TracerouteHop
+import com.example.data.WakeOnLan
 import com.example.data.WifiAnalyzerEngine
+import com.example.data.WolResult
 import com.example.model.ActiveNetworkInfo
 import com.example.model.CameraBrand
 import com.example.model.ChannelCongestion
@@ -104,6 +110,8 @@ class TechNetViewModel @JvmOverloads constructor(
     private val lanEngine = LanScannerEngine(application)
     private val wifiEngine = WifiAnalyzerEngine(application)
     private val monitorEngine = NetworkMonitorEngine { lanEngine.findLanNetwork() }
+    private val speedTestEngine = SpeedTestEngine()
+    private val tracerouteEngine = TracerouteEngine()
     private val githubChecker = GitHubUpdateChecker()
 
     val isDarkTheme: StateFlow<Boolean> = prefsRepo.isDarkTheme
@@ -200,11 +208,36 @@ class TechNetViewModel @JvmOverloads constructor(
     private val _lastQrResult = MutableStateFlow<ParsedQrResult?>(null)
     val lastQrResult: StateFlow<ParsedQrResult?> = _lastQrResult.asStateFlow()
 
+    // Speed Test, Traceroute & Wake-on-LAN
+    private val _speedTestState = MutableStateFlow(SpeedTestState())
+    val speedTestState: StateFlow<SpeedTestState> = _speedTestState.asStateFlow()
+
+    private val _tracerouteTarget = MutableStateFlow("8.8.8.8")
+    val tracerouteTarget: StateFlow<String> = _tracerouteTarget.asStateFlow()
+
+    private val _tracerouteHops = MutableStateFlow<List<TracerouteHop>>(emptyList())
+    val tracerouteHops: StateFlow<List<TracerouteHop>> = _tracerouteHops.asStateFlow()
+
+    private val _isTracingRoute = MutableStateFlow(false)
+    val isTracingRoute: StateFlow<Boolean> = _isTracingRoute.asStateFlow()
+
+    private val _wolMacInput = MutableStateFlow("")
+    val wolMacInput: StateFlow<String> = _wolMacInput.asStateFlow()
+
+    private val _wolBroadcastInput = MutableStateFlow("192.168.1.255")
+    val wolBroadcastInput: StateFlow<String> = _wolBroadcastInput.asStateFlow()
+
+    private val _wolResult = MutableStateFlow<WolResult?>(null)
+    val wolResult: StateFlow<WolResult?> = _wolResult.asStateFlow()
+
     private var lanScanJob: Job? = null
     private var wifiScanJob: Job? = null
     private var pingJob: Job? = null
+    private var speedTestJob: Job? = null
+    private var tracerouteJob: Job? = null
     private var cachedWanIp: String? = null
     private var hasUserEditedSubnet: Boolean = false
+    private var hasUserEditedWolBroadcast: Boolean = false
 
     init {
         startLiveNetworkTelemetry()
@@ -226,6 +259,9 @@ class TechNetViewModel @JvmOverloads constructor(
                 if (!hasUserEditedSubnet && info.localIp != "--" && info.localIp.count { it == '.' } == 3) {
                     _customSubnetPrefix.value = info.subnetPrefix
                 }
+                if (!hasUserEditedWolBroadcast && info.localIp != "--" && info.localIp.count { it == '.' } == 3) {
+                    _wolBroadcastInput.value = "${info.subnetPrefix}.255"
+                }
                 delay(1800L)
             }
         }
@@ -236,6 +272,9 @@ class TechNetViewModel @JvmOverloads constructor(
         _networkInfo.value = info
         if (!hasUserEditedSubnet && info.localIp != "--" && info.localIp.count { it == '.' } == 3) {
             _customSubnetPrefix.value = info.subnetPrefix
+        }
+        if (!hasUserEditedWolBroadcast && info.localIp != "--" && info.localIp.count { it == '.' } == 3) {
+            _wolBroadcastInput.value = "${info.subnetPrefix}.255"
         }
         refreshWanIp()
     }
@@ -604,10 +643,109 @@ class TechNetViewModel @JvmOverloads constructor(
         return sb.toString()
     }
 
+    // Speed Test
+    fun toggleSpeedTest() {
+        if (_speedTestState.value.isRunning) {
+            speedTestJob?.cancel()
+            _speedTestState.update {
+                it.copy(isRunning = false, statusMessage = "Đã dừng kiểm tra tốc độ.")
+            }
+            return
+        }
+        speedTestJob?.cancel()
+        speedTestJob = viewModelScope.launch {
+            val result = speedTestEngine.runDownloadTest { progressState ->
+                _speedTestState.value = progressState
+            }
+            _speedTestState.value = result
+        }
+    }
+
+    // Traceroute
+    fun updateTracerouteTarget(host: String) {
+        _tracerouteTarget.value = host
+    }
+
+    fun toggleTraceroute() {
+        if (_isTracingRoute.value) {
+            tracerouteJob?.cancel()
+            _isTracingRoute.value = false
+            return
+        }
+        val target = _tracerouteTarget.value.trim()
+        if (target.isBlank()) return
+        tracerouteJob?.cancel()
+        tracerouteJob = viewModelScope.launch {
+            _isTracingRoute.value = true
+            _tracerouteHops.value = emptyList()
+            try {
+                tracerouteEngine.runTraceroute(target) { hop ->
+                    _tracerouteHops.update { it + hop }
+                }
+            } finally {
+                _isTracingRoute.value = false
+            }
+        }
+    }
+
+    // Wake-on-LAN
+    fun updateWolMac(mac: String) {
+        _wolMacInput.value = mac
+    }
+
+    fun updateWolBroadcast(ip: String) {
+        hasUserEditedWolBroadcast = ip.isNotBlank()
+        _wolBroadcastInput.value = ip
+    }
+
+    fun sendWol() {
+        val info = _networkInfo.value
+        val bcast = _wolBroadcastInput.value.trim().ifBlank { "${info.subnetPrefix}.255" }
+        viewModelScope.launch {
+            _wolResult.value = WakeOnLan.send(
+                rawMac = _wolMacInput.value,
+                broadcastIp = bcast,
+                lanNetwork = lanEngine.findLanNetwork(),
+                localIp = info.localIp
+            )
+        }
+    }
+
+    fun sendWolForDevice(mac: String) {
+        _wolMacInput.value = mac
+        val info = _networkInfo.value
+        val bcast = "${info.subnetPrefix}.255"
+        _wolBroadcastInput.value = bcast
+        viewModelScope.launch {
+            _wolResult.value = WakeOnLan.send(
+                rawMac = mac,
+                broadcastIp = bcast,
+                lanNetwork = lanEngine.findLanNetwork(),
+                localIp = info.localIp
+            )
+        }
+    }
+
+    fun buildLanDevicesReportText(): String {
+        val net = _networkInfo.value
+        val devices = _discoveredDevices.value
+        return buildString {
+            appendLine("=== DANH SÁCH THIẾT BỊ LAN (${net.subnetPrefix}.0/24) ===")
+            appendLine("WiFi: ${net.ssid} | GW: ${net.gatewayIp} | WAN: ${net.wanIp ?: "Chưa có"}")
+            devices.forEach { d ->
+                val ports = if (d.openPorts.isNotEmpty()) d.openPorts.joinToString(",") { it.port.toString() } else "--"
+                val mac = d.macAddress?.takeIf { it.isNotBlank() }?.let { " | MAC: $it" } ?: ""
+                appendLine("• ${d.ip} [${d.vendorHint ?: d.category.labelVi}]$mac | Ports: $ports | ${d.rttMs}ms")
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         lanScanJob?.cancel()
         wifiScanJob?.cancel()
         pingJob?.cancel()
+        speedTestJob?.cancel()
+        tracerouteJob?.cancel()
     }
 }

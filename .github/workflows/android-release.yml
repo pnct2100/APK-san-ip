@@ -97,14 +97,20 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới & cải tiến:**
-            - Đổi tên ứng dụng và đồng bộ thương hiệu thành **LTP TechNet**.
-            - Sửa lỗi quét mạng LAN trên Android 17+ (khai báo và xin quyền `ACCESS_LOCAL_NETWORK`).
-            - Tối ưu quét LAN, ONVIF multicast, `ping` qua Wi-Fi và đọc bảng ARP/neighbor kể cả khi bật song song 4G/5G.
-            - Nhận diện hãng & hiển thị huy hiệu logo màu cho Camera/Đầu ghi/Router/WiFi qua HTTP, ONVIF, SSID và MAC (OUI).
-            - Bổ sung hiển thị địa chỉ MAC trong bảng chi tiết thiết bị LAN.
-            - Sửa lỗi chồng lấn tiêu đề *"Thông số mạng tại nhà khách"* và nút *"Mở Modem"*.
-            - Khắc phục lỗi build GitHub Actions khi không có `google-services.json`.
+            **Tính năng mới (v1.03):**
+            - **Speed Test (Đo tốc độ Internet)** thực tế + độ trễ TTFB + khuyến nghị băng thông xem camera từ xa.
+            - **Traceroute (Dò tuyến gói tin)** theo từng hop để xác định điểm nghẽn/rớt mạng.
+            - **Wake-on-LAN (WoL)** gửi gói Magic Packet UDP (cổng 9 & 7) từ tab Giám sát hoặc trực tiếp trong chi tiết thiết bị LAN.
+            - **Tính Subnet / CIDR IPv4** đầy đủ (Network, Broadcast, Mask, Wildcard, dải IP khả dụng, phân loại IP) kèm preset `/16`–`/30` và sao chép nhanh.
+            - **Sơ đồ bấm dây mạng RJ-45 chuẩn T-568B & T-568A** có mã màu dây trực quan và ghi chú PoE Mode B.
+            - **Sao chép danh sách thiết bị LAN** ngay từ thanh bộ lọc.
+
+            **Sửa lỗi & ổn định hệ thống:**
+            - Sửa lỗi quản lý tài nguyên CameraX / ML Kit trên màn hình Quét QR (`unbindAll`, dừng executor, tránh xử lý lặp khi đang mở kết quả).
+            - Sửa lỗi hủy Speed Test không còn ghi đè nhầm thành thông báo lỗi mạng.
+            - Bổ sung kiểm soát đồng thời, chặn IP rỗng và fallback bind IP Wi-Fi khi quét sâu 25 cổng (`deepPortScan`).
+            - Kiểm tra hợp lệ cổng `1..65535` khi dò RTSP, giới hạn số kênh camera `1..64`, và cho phép cuộn bảng chi tiết thiết bị LAN trên màn hình nhỏ.
+            - Giữ nguyên địa chỉ Broadcast WoL do người dùng tự chỉnh khi cập nhật thông số mạng nền.
 
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk

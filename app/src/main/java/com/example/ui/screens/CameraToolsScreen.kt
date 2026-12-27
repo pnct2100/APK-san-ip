@@ -37,7 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -89,11 +89,12 @@ fun CameraToolsScreen(
     onUpdateStorageCalc: ((StorageCalcState) -> StorageCalcState) -> Unit,
     onOpenQrScanner: () -> Unit,
     onPingIp: (String) -> Unit,
+    defaultSubnetIp: String = "192.168.1.1",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Cài đặt RTSP", "Tính Ổ cứng/PoE", "IP & Port Hãng")
+    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp")
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -128,7 +129,10 @@ fun CameraToolsScreen(
             }
         }
 
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = selectedTab,
+            edgePadding = 12.dp
+        ) {
             tabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
@@ -251,7 +255,9 @@ fun CameraToolsScreen(
                                                 cctvConfig.ip, cctvConfig.port, cctvConfig.username,
                                                 cctvConfig.password, cctvConfig.channel - 1, cctvConfig.isSubStream
                                             )
-                                        }
+                                        },
+                                        enabled = cctvConfig.channel > 1,
+                                        modifier = Modifier.testTag("rtsp_channel_minus_button")
                                     ) { Text("-") }
                                     OutlinedButton(
                                         onClick = {
@@ -259,7 +265,9 @@ fun CameraToolsScreen(
                                                 cctvConfig.ip, cctvConfig.port, cctvConfig.username,
                                                 cctvConfig.password, cctvConfig.channel + 1, cctvConfig.isSubStream
                                             )
-                                        }
+                                        },
+                                        enabled = cctvConfig.channel < 64,
+                                        modifier = Modifier.testTag("rtsp_channel_plus_button")
                                     ) { Text("+") }
                                     Spacer(Modifier.weight(1f))
                                     FilterChip(
@@ -356,8 +364,10 @@ fun CameraToolsScreen(
                                         Text(if (isProbingRtsp) "Đang test..." else "Test kết nối RTSP")
                                     }
 
+                                    val cleanCamIp = cctvConfig.ip.trim()
                                     OutlinedButton(
-                                        onClick = { openUrlInBrowser(context, "http://${cctvConfig.ip}") },
+                                        onClick = { openUrlInBrowser(context, "http://$cleanCamIp") },
+                                        enabled = cleanCamIp.isNotBlank(),
                                         modifier = Modifier.testTag("open_cam_web_button")
                                     ) {
                                         Icon(
@@ -623,6 +633,10 @@ fun CameraToolsScreen(
                         }
                     }
                 }
+            }
+
+            3 -> {
+                SubnetAndCableTab(defaultIp = defaultSubnetIp)
             }
         }
     }
