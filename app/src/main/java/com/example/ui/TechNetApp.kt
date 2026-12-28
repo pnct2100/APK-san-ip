@@ -235,6 +235,7 @@ private fun AuthenticatedTechNetShell(
     val checklistItems by viewModel.checklistItems.collectAsStateWithLifecycle()
     val handoverNote by viewModel.handoverNote.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
+    val githubToken by viewModel.githubToken.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
 
     val speedTestState by viewModel.speedTestState.collectAsStateWithLifecycle()
@@ -556,6 +557,7 @@ private fun AuthenticatedTechNetShell(
                                 handoverNote = handoverNote,
                                 updateState = updateState,
                                 githubRepo = githubRepo,
+                                githubToken = githubToken,
                                 githubUpdateState = githubUpdateState,
                                 isCloudSyncConfigured = userId != null,
                                 userEmail = userEmail,
@@ -587,7 +589,8 @@ private fun AuthenticatedTechNetShell(
                                     signOutFromGoogle(credentialManager, scope)
                                 },
                                 onGithubRepoChange = viewModel::updateGithubRepo,
-                                onCheckGithubUpdate = { repo -> viewModel.checkGitHubUpdate(repo) },
+                                onGithubTokenChange = viewModel::updateGithubToken,
+                                onCheckGithubUpdate = { repo, token -> viewModel.checkGitHubUpdate(repo, token) },
                                 onDownloadGithubUpdate = viewModel::downloadAndInstallGitHubUpdate,
                                 onCancelGithubDownload = viewModel::cancelGitHubDownload,
                                 onInstallGithubApk = { viewModel.installDownloadedGitHubApk() },

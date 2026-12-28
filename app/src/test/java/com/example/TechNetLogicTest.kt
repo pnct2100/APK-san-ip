@@ -1,17 +1,30 @@
 package com.example
 
+import com.example.data.BatteryChemistry
+import com.example.data.CableGaugeType
 import com.example.data.DeviceBrandKey
 import com.example.data.DeviceBrandRegistry
+import com.example.data.DoriResolution
+import com.example.data.DoriTier
 import com.example.data.GitHubUpdateChecker
+import com.example.data.LanAnomalyDetector
 import com.example.data.LanScannerEngine
+import com.example.data.LensDoriCalculator
 import com.example.data.OnvifQuickConfigEngine
+import com.example.data.PowerSupplyType
 import com.example.data.QrPayloadParser
 import com.example.data.Rj45PinoutReference
+import com.example.data.SensorFormat
 import com.example.data.SpeedTestEngine
 import com.example.data.SubnetCalculator
 import com.example.data.TracerouteEngine
+import com.example.data.UpsBatteryCalculator
+import com.example.data.VoltageDropCalculator
+import com.example.data.VoltageDropStatus
 import com.example.data.WakeOnLan
 import com.example.model.CameraBrand
+import com.example.model.DeviceCategory
+import com.example.model.DiscoveredDevice
 import com.example.model.QrContentType
 import com.example.ui.StorageCalcState
 import org.junit.Assert.assertArrayEquals
@@ -257,6 +270,7 @@ class TechNetLogicTest {
     @Test
     fun githubUpdateChecker_validatesHttpsGithubUrlsTagSanitizationAndApkMagicBytes() {
         assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://github.com/pnct2100/APK-san-ip/releases/download/v1.04/LTP-TechNet-v1.04.apk"))
+        assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://api.github.com/repos/pnct2100/APK-san-ip/releases/assets/123456"))
         assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/12345"))
         assertTrue(GitHubUpdateChecker.isAllowedApkDownloadUrl("https://release-assets.githubusercontent.com/asset.apk"))
 
@@ -331,5 +345,97 @@ class TechNetLogicTest {
 
         val faultXml = "<s:Fault><s:Reason><s:Text xml:lang=\"en\">Not Authorized</s:Text></s:Reason></s:Fault>"
         assertEquals("Not Authorized", OnvifQuickConfigEngine.parseSoapFaultReason(faultXml))
+    }
+
+    @Test
+    fun voltageDropCalculator_distinguishesStable12VFromLongRunDropAndPoeAdvantage() {
+        val shortCopper = VoltageDropCalculator.calculate(
+            supply = PowerSupplyType.DC_12V,
+            cable = CableGaugeType.POWER_150,
+            distanceMeters = 10.0,
+            loadWatts = 10.0
+        )
+        assertEquals(VoltageDropStatus.GOOD, shortCopper.status)
+        assertTrue(shortCopper.endVoltage > 11.5)
+
+        val longCca12V = VoltageDropCalculator.calculate(
+            supply = PowerSupplyType.DC_12V,
+            cable = CableGaugeType.CAT5E_CCA,
+            distanceMeters = 80.0,
+            loadWatts = 12.0
+        )
+        assertEquals(VoltageDropStatus.CRITICAL, longCca12V.status)
+        assertTrue(longCca12V.adviceVi.contains("CCA"))
+
+        val longPoe48V = VoltageDropCalculator.calculate(
+            supply = PowerSupplyType.POE_48V,
+            cable = CableGaugeType.CAT6_CU,
+            distanceMeters = 90.0,
+            loadWatts = 12.0
+        )
+        assertEquals(VoltageDropStatus.GOOD, longPoe48V.status)
+        assertTrue(longPoe48V.endVoltage > 44.0)
+    }
+
+    @Test
+    fun upsBatteryCalculator_sizesDcAndAcBackupCorrectly() {
+        val firePanelDc = UpsBatteryCalculator.calculate(
+            totalWatts = 24.0,
+            backupHours = 4.0,
+            systemVoltage = 24,
+            chemistry = BatteryChemistry.LEAD_ACID,
+            useAcInverter = false
+        )
+        assertEquals(2, firePanelDc.batteryCount12V)
+        assertEquals(7, firePanelDc.recommendedAh)
+
+        val nvrAc = UpsBatteryCalculator.calculate(
+            totalWatts = 80.0,
+            backupHours = 6.0,
+            systemVoltage = 12,
+            chemistry = BatteryChemistry.LEAD_ACID,
+            useAcInverter = true
+        )
+        assertEquals(1, nvrAc.batteryCount12V)
+        assertTrue(nvrAc.recommendedAh >= 75)
+        assertTrue(nvrAc.recommendedUpsVa >= 150)
+    }
+
+    @Test
+    fun lensDoriCalculator_computesFovAndDoriTierDistances() {
+        val result = LensDoriCalculator.calculate(
+            sensor = SensorFormat.INCH_1_28,
+            focalLengthMm = 2.8,
+            resolution = DoriResolution.MP4,
+            distanceMeters = 4.0
+        )
+        assertTrue(result.horizontalFovDeg in 80.0..95.0)
+        assertEquals(DoriTier.IDENTIFY, result.tier)
+        assertTrue(result.maxIdentifyM < result.maxRecognizeM)
+        assertTrue(result.maxRecognizeM < result.maxObserveM)
+        assertTrue(result.maxObserveM < result.maxDetectM)
+
+        val farResult = LensDoriCalculator.calculate(
+            sensor = SensorFormat.INCH_1_28,
+            focalLengthMm = 2.8,
+            resolution = DoriResolution.MP2,
+            distanceMeters = 60.0
+        )
+        assertEquals(DoriTier.BELOW, farResult.tier)
+    }
+
+    @Test
+    fun lanAnomalyDetector_flagsDuplicateMacApipaAndOutOfSubnet() {
+        val devices = listOf(
+            DiscoveredDevice(ip = "192.168.1.10", macAddress = "AA:BB:CC:11:22:33", category = DeviceCategory.CAMERA),
+            DiscoveredDevice(ip = "192.168.1.11", macAddress = "aa:bb:cc:11:22:33", category = DeviceCategory.CAMERA),
+            DiscoveredDevice(ip = "169.254.12.34", macAddress = "11:22:33:44:55:66", category = DeviceCategory.CAMERA),
+            DiscoveredDevice(ip = "192.168.0.64", macAddress = "22:33:44:55:66:77", category = DeviceCategory.CAMERA)
+        )
+        val report = LanAnomalyDetector.analyze(devices, "192.168.1.50")
+        assertTrue(report.hasIssues)
+        assertEquals(listOf("192.168.1.10", "192.168.1.11"), report.duplicateMacGroups["AA:BB:CC:11:22:33"])
+        assertEquals(listOf("169.254.12.34"), report.apipaIps)
+        assertEquals(listOf("192.168.0.64"), report.outOfSubnetIps)
     }
 }

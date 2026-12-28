@@ -278,21 +278,23 @@ fun AuthScreen(
                                 )
                             )
                     )
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        color = Color.White,
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            .padding(bottom = 10.dp)
+                            .size(72.dp)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radar,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(30.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.ltp_logo_emblem),
+                            contentDescription = "Logo Long Thiên Phát LTP",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(6.dp)
                         )
                     }
                 }
@@ -305,6 +307,12 @@ fun AuthScreen(
                     Text(
                         text = "LTP TechNet",
                         style = MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        text = "LONG THIÊN PHÁT • Uy tín tạo niềm tin",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = "Đăng nhập bằng Google để đồng bộ hồ sơ công trình nhà khách hàng, danh sách thiết bị Camera/Đầu ghi và biên bản bàn giao qua Firebase.",

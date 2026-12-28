@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.SettingsInputComponent
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.LanAnomalyDetector
 import com.example.model.ActiveNetworkInfo
 import com.example.model.DeviceCategory
 import com.example.model.DiscoveredDevice
@@ -144,6 +146,10 @@ fun DashboardLanScreen(
         onStartScan()
     }
 
+    val anomalyReport = remember(discoveredDevices, networkInfo.localIp) {
+        LanAnomalyDetector.analyze(discoveredDevices, networkInfo.localIp)
+    }
+
     val filteredDevices = remember(discoveredDevices, deviceFilter) {
         when (deviceFilter) {
             DeviceFilter.ALL -> discoveredDevices
@@ -195,17 +201,44 @@ fun DashboardLanScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "LTP TechNet",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Quét thiết bị • Camera • Đầu ghi • Mạng LAN",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFBAE6FD)
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = Color.White,
+                                shape = CircleShape,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .border(1.5.dp, Color(0xFF38BDF8), CircleShape)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ltp_logo_emblem),
+                                    contentDescription = "Logo Long Thiên Phát LTP",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(4.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "LTP TechNet",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Long Thiên Phát • Camera & LAN",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFBAE6FD),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -571,6 +604,59 @@ fun DashboardLanScreen(
                         },
                         modifier = Modifier.testTag("copy_lan_report_chip")
                     )
+                }
+            }
+        }
+
+        if (anomalyReport.hasIssues) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = AmberWarn.copy(alpha = 0.14f)
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AmberWarn.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                        .testTag("lan_anomaly_warning_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = AmberWarn,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Phát hiện bất thường mạng LAN",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AmberWarn
+                            )
+                        }
+                        anomalyReport.duplicateMacGroups.forEach { (mac, ips) ->
+                            Text(
+                                text = "• Trùng MAC $mac trên IP: ${ips.joinToString(", ")} (nghi vấn xung đột IP / proxy)",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (anomalyReport.apipaIps.isNotEmpty()) {
+                            Text(
+                                text = "• Thiết bị chưa nhận DHCP (APIPA): ${anomalyReport.apipaIps.joinToString(", ")}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (anomalyReport.outOfSubnetIps.isNotEmpty()) {
+                            Text(
+                                text = "• Khác dải mạng hiện tại: ${anomalyReport.outOfSubnetIps.joinToString(", ")} (nên cấu hình lại IP tĩnh cùng lớp)",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
             }
         }

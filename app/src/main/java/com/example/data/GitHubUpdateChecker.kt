@@ -35,6 +35,8 @@ data class GitHubUpdateState(
     val status: GitHubUpdateStatus = GitHubUpdateStatus.IDLE,
     val latestTag: String? = null,
     val downloadUrl: String? = null,
+    val apiAssetUrl: String? = null,
+    val releasePageUrl: String? = null,
     val releaseNotes: String? = null,
     val isDirectApkAsset: Boolean = false,
     val downloadProgress: Float = 0f,
@@ -58,25 +60,48 @@ class GitHubUpdateChecker {
         .followSslRedirects(true)
         .build()
 
-    suspend fun checkLatestRelease(rawRepo: String): GitHubUpdateState = withContext(Dispatchers.IO) {
+    suspend fun checkLatestRelease(
+        rawRepo: String,
+        authToken: String = ""
+    ): GitHubUpdateState = withContext(Dispatchers.IO) {
         val repoSlug = normalizeRepoSlug(rawRepo)
             ?: return@withContext GitHubUpdateState(
                 status = GitHubUpdateStatus.NEEDS_REPO,
                 message = "Nhập tên kho GitHub (ví dụ: username/TechNet) để kiểm tra bản mới miễn phí."
             )
+        val cleanToken = authToken.trim()
 
         runCatching {
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("https://api.github.com/repos/$repoSlug/releases/latest")
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "LTP-TechNet-Android/${BuildConfig.VERSION_NAME}")
-                .build()
+            if (cleanToken.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $cleanToken")
+            }
 
-            apiClient.newCall(req).execute().use { resp ->
-                if (resp.code == 404) {
+            apiClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 401) {
                     return@withContext GitHubUpdateState(
                         status = GitHubUpdateStatus.ERROR,
-                        message = "Chưa có bản Release nào trên $repoSlug. Hãy chạy Actions trên GitHub trước."
+                        message = "GitHub Token không hợp lệ hoặc đã hết hạn (HTTP 401)."
+                    )
+                }
+                if (resp.code == 403) {
+                    return@withContext GitHubUpdateState(
+                        status = GitHubUpdateStatus.ERROR,
+                        message = "GitHub từ chối truy cập (HTTP 403). Kiểm tra quyền Token (Contents: Read-only) hoặc thử lại sau."
+                    )
+                }
+                if (resp.code == 404) {
+                    val hint = if (cleanToken.isBlank()) {
+                        "Không tìm thấy Release hoặc kho $repoSlug đang ở chế độ Riêng tư (Private). Hãy chuyển kho sang Public hoặc nhập GitHub Token (quyền Contents: Read-only)."
+                    } else {
+                        "Không tìm thấy bản Release trên $repoSlug. Hãy kiểm tra tên kho, quyền Token (Contents: Read-only) và đảm bảo GitHub Actions đã xuất bản Release."
+                    }
+                    return@withContext GitHubUpdateState(
+                        status = GitHubUpdateStatus.ERROR,
+                        message = hint
                     )
                 }
                 if (!resp.isSuccessful) {
@@ -89,10 +114,11 @@ class GitHubUpdateChecker {
                 val body = resp.body?.string().orEmpty()
                 val json = JSONObject(body)
                 val tagName = json.optString("tag_name").trim()
-                val releasePageUrl = json.optString("html_url").trim()
+                val releasePageUrl = json.optString("html_url").trim().ifBlank { null }
                 val notes = json.optString("body").trim().ifBlank { null }
 
-                var apkUrl: String? = null
+                var apkBrowserUrl: String? = null
+                var apkApiUrl: String? = null
                 var apkSize = 0L
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
@@ -100,14 +126,15 @@ class GitHubUpdateChecker {
                         val asset = assets.optJSONObject(i) ?: continue
                         val name = asset.optString("name")
                         if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url").takeIf { it.isNotBlank() }
+                            apkBrowserUrl = asset.optString("browser_download_url").takeIf { it.isNotBlank() }
+                            apkApiUrl = asset.optString("url").takeIf { it.isNotBlank() }
                             apkSize = asset.optLong("size", 0L).coerceAtLeast(0L)
                             break
                         }
                     }
                 }
 
-                val targetUrl = apkUrl ?: releasePageUrl.takeIf { it.isNotBlank() }
+                val targetUrl = apkBrowserUrl ?: releasePageUrl
                 val isNewer = isRemoteVersionNewer(
                     remoteTag = tagName,
                     currentVersionName = BuildConfig.VERSION_NAME
@@ -118,8 +145,10 @@ class GitHubUpdateChecker {
                         status = GitHubUpdateStatus.AVAILABLE,
                         latestTag = tagName,
                         downloadUrl = targetUrl,
+                        apiAssetUrl = apkApiUrl,
+                        releasePageUrl = releasePageUrl,
                         releaseNotes = notes,
-                        isDirectApkAsset = apkUrl != null,
+                        isDirectApkAsset = apkBrowserUrl != null || apkApiUrl != null,
                         totalBytes = apkSize,
                         message = "Có phiên bản mới $tagName trên GitHub (hiện tại v${BuildConfig.VERSION_NAME})."
                     )
@@ -128,7 +157,9 @@ class GitHubUpdateChecker {
                         status = GitHubUpdateStatus.UP_TO_DATE,
                         latestTag = tagName.ifBlank { BuildConfig.VERSION_NAME },
                         downloadUrl = targetUrl,
-                        isDirectApkAsset = apkUrl != null,
+                        apiAssetUrl = apkApiUrl,
+                        releasePageUrl = releasePageUrl,
+                        isDirectApkAsset = apkBrowserUrl != null || apkApiUrl != null,
                         message = "Bạn đang dùng bản mới nhất v${BuildConfig.VERSION_NAME} (GitHub: ${tagName.ifBlank { "v${BuildConfig.VERSION_NAME}" }})."
                     )
                 }
@@ -150,6 +181,7 @@ class GitHubUpdateChecker {
         context: Context,
         url: String,
         tag: String?,
+        authToken: String = "",
         onProgress: (downloadedBytes: Long, totalBytes: Long, progress: Float) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         if (!isAllowedApkDownloadUrl(url)) {
@@ -167,15 +199,18 @@ class GitHubUpdateChecker {
         val safeTag = sanitizeVersionTag(tag)
         val partFile = File(updatesDir, "LTP-TechNet-$safeTag.apk.part")
         val finalFile = File(updatesDir, "LTP-TechNet-$safeTag.apk")
+        val cleanToken = authToken.trim()
 
         try {
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .header("Accept", "application/octet-stream")
                 .header("User-Agent", "LTP-TechNet-Android/${BuildConfig.VERSION_NAME}")
-                .build()
+            if (cleanToken.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $cleanToken")
+            }
 
-            downloadClient.newCall(req).execute().use { resp ->
+            downloadClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     return@withContext Result.failure(
                         IllegalStateException("Tải APK thất bại (HTTP ${resp.code}).")

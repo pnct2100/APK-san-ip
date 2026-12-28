@@ -133,6 +133,9 @@ class TechNetViewModel @JvmOverloads constructor(
     val githubRepo: StateFlow<String> = prefsRepo.githubRepo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
+    val githubToken: StateFlow<String> = prefsRepo.githubToken
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
     private val _githubUpdateState = MutableStateFlow(GitHubUpdateState())
     val githubUpdateState: StateFlow<GitHubUpdateState> = _githubUpdateState.asStateFlow()
 
@@ -266,8 +269,9 @@ class TechNetViewModel @JvmOverloads constructor(
         }
         viewModelScope.launch {
             val savedRepo = runCatching { prefsRepo.githubRepo.first() }.getOrDefault("")
+            val savedToken = runCatching { prefsRepo.githubToken.first() }.getOrDefault("")
             if (savedRepo.isNotBlank()) {
-                val res = githubChecker.checkLatestRelease(savedRepo)
+                val res = githubChecker.checkLatestRelease(savedRepo, savedToken)
                 if (res.status == GitHubUpdateStatus.AVAILABLE || res.status == GitHubUpdateStatus.UP_TO_DATE) {
                     _githubUpdateState.value = res
                 }
@@ -623,8 +627,15 @@ class TechNetViewModel @JvmOverloads constructor(
         }
     }
 
-    fun checkGitHubUpdate(overrideRepo: String? = null) {
+    fun updateGithubToken(token: String) {
+        viewModelScope.launch {
+            prefsRepo.setGithubToken(token.trim())
+        }
+    }
+
+    fun checkGitHubUpdate(overrideRepo: String? = null, overrideToken: String? = null) {
         val target = (overrideRepo ?: githubRepo.value).trim()
+        val token = (overrideToken ?: githubToken.value).trim()
         val normalized = GitHubUpdateChecker.normalizeRepoSlug(target)
         if (normalized != null && normalized != githubRepo.value) {
             viewModelScope.launch { prefsRepo.setGithubRepo(normalized) }
@@ -634,16 +645,21 @@ class TechNetViewModel @JvmOverloads constructor(
                 status = GitHubUpdateStatus.CHECKING,
                 message = "Đang kiểm tra bản phát hành mới trên GitHub..."
             )
-            _githubUpdateState.value = githubChecker.checkLatestRelease(target)
+            _githubUpdateState.value = githubChecker.checkLatestRelease(target, token)
         }
     }
 
     fun downloadAndInstallGitHubUpdate() {
         val current = _githubUpdateState.value
-        val url = current.downloadUrl ?: return
+        val token = githubToken.value.trim()
+        val url = if (token.isNotBlank() && !current.apiAssetUrl.isNullOrBlank()) {
+            current.apiAssetUrl
+        } else {
+            current.downloadUrl
+        } ?: return
         if (current.status == GitHubUpdateStatus.DOWNLOADING) return
         if (!current.isDirectApkAsset) {
-            GitHubUpdateChecker.openDownloadUrl(getApplication(), url)
+            GitHubUpdateChecker.openDownloadUrl(getApplication(), current.releasePageUrl ?: url)
             return
         }
 
@@ -660,7 +676,8 @@ class TechNetViewModel @JvmOverloads constructor(
             val result = githubChecker.downloadApk(
                 context = getApplication(),
                 url = url,
-                tag = current.latestTag
+                tag = current.latestTag,
+                authToken = token
             ) { downloaded, total, progress ->
                 val dlMb = String.format(Locale.US, "%.1f", downloaded / (1024.0 * 1024.0))
                 val msg = if (total > 0L) {
@@ -732,7 +749,8 @@ class TechNetViewModel @JvmOverloads constructor(
             it.category == DeviceCategory.CAMERA || it.category == DeviceCategory.NVR_DVR
         }
         val sb = StringBuilder()
-        sb.appendLine("=== BIÊN BẢN KIỂM TRA & BÀN GIAO KỸ THUẬT ===")
+        sb.appendLine("=== LONG THIÊN PHÁT — UY TÍN TẠO NIỀM TIN ===")
+        sb.appendLine("BIÊN BẢN KIỂM TRA & BÀN GIAO KỸ THUẬT (LTP TechNet)")
         sb.appendLine("WiFi / Mạng: ${net.ssid}")
         sb.appendLine("Gateway: ${net.gatewayIp} | WAN IP: ${net.wanIp ?: "Không có"}")
         sb.appendLine("Cường độ WiFi: ${net.rssiDbm} dBm (Kênh ${net.channel})")

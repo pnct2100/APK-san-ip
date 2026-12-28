@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,11 +66,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.GitHubUpdateChecker
 import com.example.data.GitHubUpdateState
 import com.example.data.GitHubUpdateStatus
@@ -90,6 +100,7 @@ fun ChecklistScreen(
     handoverNote: String,
     updateState: InAppUpdateState = InAppUpdateState(),
     githubRepo: String = "",
+    githubToken: String = "",
     githubUpdateState: GitHubUpdateState = GitHubUpdateState(),
     isCloudSyncConfigured: Boolean = true,
     userEmail: String? = null,
@@ -115,7 +126,8 @@ fun ChecklistScreen(
     onDeleteSiteRecord: (String) -> Unit = {},
     onSignOut: () -> Unit = {},
     onGithubRepoChange: (String) -> Unit = {},
-    onCheckGithubUpdate: (String) -> Unit = {},
+    onGithubTokenChange: (String) -> Unit = {},
+    onCheckGithubUpdate: (String, String) -> Unit = { _, _ -> },
     onDownloadGithubUpdate: () -> Unit = {},
     onCancelGithubDownload: () -> Unit = {},
     onInstallGithubApk: () -> Unit = {},
@@ -129,9 +141,16 @@ fun ChecklistScreen(
     val progress = if (items.isEmpty()) 0f else doneCount.toFloat() / items.size.toFloat()
 
     var repoInput by remember { mutableStateOf(githubRepo) }
+    var tokenInput by remember { mutableStateOf(githubToken) }
+    var showToken by remember { mutableStateOf(false) }
     LaunchedEffect(githubRepo) {
         if (repoInput.isBlank() && githubRepo.isNotBlank()) {
             repoInput = githubRepo
+        }
+    }
+    LaunchedEffect(githubToken) {
+        if (tokenInput.isBlank() && githubToken.isNotBlank()) {
+            tokenInput = githubToken
         }
     }
 
@@ -224,15 +243,51 @@ fun ChecklistScreen(
         }
 
         item {
-            Text(
-                text = "Nghiệm thu & Bàn giao",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                text = "Checklist quy trình chuẩn tại nhà khách hàng trước khi rời công trình",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .testTag("ltp_brand_banner_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ltp_logo_full),
+                        contentDescription = "Logo Long Thiên Phát — Uy tín tạo niềm tin",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .width(126.dp)
+                            .height(104.dp)
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "LTP TechNet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "Nghiệm thu & Bàn giao",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color(0xFF0284C7)
+                        )
+                        Text(
+                            text = "Biên bản kiểm tra Camera, Đầu ghi, Báo cháy & Mạng nội bộ chuẩn Long Thiên Phát.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                }
+            }
         }
 
         item {
@@ -544,7 +599,7 @@ fun ChecklistScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
-                        val browserUrl = githubUpdateState.downloadUrl
+                        val browserUrl = githubUpdateState.releasePageUrl ?: githubUpdateState.downloadUrl
                         if (!browserUrl.isNullOrBlank()) {
                             IconButton(
                                 onClick = { GitHubUpdateChecker.openDownloadUrl(context, browserUrl) },
@@ -623,6 +678,30 @@ fun ChecklistScreen(
                             .testTag("github_repo_input")
                     )
 
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = {
+                            tokenInput = it
+                            onGithubTokenChange(it)
+                        },
+                        label = { Text("GitHub Token (chỉ cần nếu kho Private)") },
+                        placeholder = { Text("github_pat_...") },
+                        singleLine = true,
+                        visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showToken = !showToken }) {
+                                Icon(
+                                    imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showToken) "Ẩn Token" else "Hiện Token",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_token_input")
+                    )
+
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -639,7 +718,7 @@ fun ChecklistScreen(
                             }
                         } else {
                             FilledTonalButton(
-                                onClick = { onCheckGithubUpdate(repoInput) },
+                                onClick = { onCheckGithubUpdate(repoInput, tokenInput) },
                                 enabled = githubUpdateState.status != GitHubUpdateStatus.CHECKING,
                                 modifier = Modifier
                                     .weight(1f)

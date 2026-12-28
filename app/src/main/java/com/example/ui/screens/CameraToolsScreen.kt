@@ -111,7 +111,7 @@ fun CameraToolsScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp", "Cấu hình nhanh")
+    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp", "Cấu hình nhanh", "Sụt áp & DORI")
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null && requestedTab in tabs.indices) {
@@ -677,6 +677,10 @@ fun CameraToolsScreen(
                     onSuggestFreeIp = onSuggestQuickConfigFreeIp,
                     onRebootDevice = onRebootQuickConfigDevice
                 )
+            }
+
+            5 -> {
+                FieldCalculatorsTab()
             }
         }
     }

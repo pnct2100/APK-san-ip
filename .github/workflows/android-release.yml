@@ -97,15 +97,16 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới (v1.05):**
-            - **Cấu hình nhanh Camera / Đầu ghi qua ONVIF** (tab Camera → Cấu hình nhanh, hoặc mở trực tiếp từ thiết bị vừa quét LAN):
-              - Đọc nhanh thông tin hãng, model, firmware, serial, giờ thiết bị, IP/DHCP hiện tại và card mạng.
-              - **Đồng bộ thời gian 1 chạm** theo giờ điện thoại (tự đổi đúng múi giờ POSIX, vd `UTC-7` cho Việt Nam) hoặc bật đồng bộ **NTP** (`vn.pool.ntp.org`, `time.google.com`...).
-              - **Setup IP tĩnh / DHCP nhanh** kèm gợi ý IP trống trong mạng, lấy Gateway/DNS hiện tại, hộp thoại xác nhận trước khi đổi IP và hỗ trợ **khởi động lại thiết bị (Reboot)**.
-              - Hỗ trợ xác thực **ONVIF WS-Security PasswordDigest** và tự fallback **HTTP Digest** qua mạng Wi-Fi nội bộ.
+            **Tính năng mới (v1.07):**
+            - Cập nhật **logo chính thức LTP — LONG THIÊN PHÁT** (biểu tượng ứng dụng, màn hình đăng nhập, banner Quét LAN, biên bản Bàn giao & nội dung chia sẻ).
+            - Thêm tab **Sụt áp & DORI** (Công cụ Camera & Tool):
+              - **Tính sụt áp dây dài** (`12V DC`, `24V DC`, `PoE 48V`) theo chiều dài, công suất IR và loại cáp (`CAT5e/CAT6 Đồng`, `CCA`, `2×0.75mm²`, `2×1.5mm²`).
+              - **Ống kính, Góc nhìn (FOV) & chuẩn DORI** (EN 62676-4) tính khoảng cách tối đa Detect / Observe / Recognize / Identify.
+              - **Tính Ắc quy dự phòng & UPS** cho đầu ghi NVR, Switch PoE hoặc tủ báo cháy (chế độ UPS 220V AC hoặc nguồn DC trực tiếp).
+            - Thêm **cảnh báo bất thường mạng LAN** tự động (trùng MAC / xung đột IP, thiết bị APIPA `169.254.x.x`, thiết bị khác dải mạng).
 
-            **Từ v1.04:**
-            - Cập nhật trực tiếp từ GitHub ngay trong app (bản nội bộ), tự kiểm tra khi mở app, tải APK có thanh tiến trình và tự mở trình cài đặt Android.
+            **Từ v1.06:**
+            - Hỗ trợ cập nhật trực tiếp từ kho GitHub Private bằng Token tùy chọn & cải thiện thông báo lỗi.
 
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk
