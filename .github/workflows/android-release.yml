@@ -113,13 +113,15 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Sửa lỗi & cải tiến (v1.08):**
-            - Căn lại lề trắng cho **biểu tượng ứng dụng LTP** để không bị cắt nét vòng cung xanh/vàng trên màn hình chính và trình cài đặt.
-            - Thêm **kiểm tra chữ ký số SHA-256 trước khi cài đặt**: báo rõ nếu lệch chữ ký với bản trên máy và hướng dẫn tải từ trình duyệt trước khi gỡ app cũ.
-            - Ghi rõ **nguồn khóa ký & mã SHA-256** ngay trong GitHub Actions và mô tả Release.
+            **Tính năng mới & Giao diện (v1.09):**
+            - Làm mới giao diện trực quan phong cách **FastNet**:
+              - Nút tròn **QUÉT LAN** phát xung radar kèm vòng tiến độ ngay màn hình chính.
+              - Đồng hồ **RSSI WiFi dạng cung** và 4 ô truy cập nhanh (**Tốc độ**, **Quét QR**, **IP nhanh**, **Sụt áp/DORI**).
+              - Đồng hồ **Speed Test dạng vòm** (Mbps, tốc độ đỉnh, độ trễ Ping TTFB) ngay tab **Tốc độ**.
+            - Bỏ mục **Bàn giao / Checklist**, thay bằng tab **Cài đặt** gọn nhẹ chứa logo **LTP**, phiên bản, đổi chế độ Sáng/Tối và **Cập nhật trực tiếp từ GitHub**.
 
-            **Từ v1.07:**
-            - Cập nhật logo chính thức **LTP — LONG THIÊN PHÁT**, tab **Sụt áp & DORI** (sụt áp dây dài, FOV/DORI, ắc quy dự phòng/UPS) và cảnh báo bất thường mạng LAN.
+            **Từ v1.08:**
+            - Căn lề trắng cho biểu tượng LTP, kiểm tra chữ ký SHA-256 trước khi cài và ghi rõ mã SHA-256 trên mỗi bản Release.
 
             **Thông tin chữ ký số APK:**
             - Nguồn khóa: `${{ steps.signing.outputs.source }}`

@@ -44,7 +44,9 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.SettingsInputComponent
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
@@ -84,6 +86,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.LanAnomalyDetector
 import com.example.model.ActiveNetworkInfo
@@ -92,6 +95,9 @@ import com.example.model.DiscoveredDevice
 import com.example.model.PortInfo
 import com.example.ui.DeviceFilter
 import com.example.ui.components.DeviceBrandBadge
+import com.example.ui.components.FastNetQuickTile
+import com.example.ui.components.FastNetScanPulseButton
+import com.example.ui.components.FastNetSignalArc
 import com.example.ui.components.MonospaceMetricTile
 import com.example.ui.components.PermissionBannerCard
 import com.example.ui.components.copyToClipboard
@@ -99,6 +105,7 @@ import com.example.ui.components.openUrlInBrowser
 import com.example.ui.components.signalQualityLabel
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.CoralError
+import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldOk
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
@@ -128,6 +135,9 @@ fun DashboardLanScreen(
     onCopyDevicesReport: () -> Unit = {},
     onSendWol: (String) -> Unit = {},
     onOpenQuickConfigForDevice: (DiscoveredDevice) -> Unit = {},
+    onOpenSpeedTest: () -> Unit = {},
+    onOpenQuickConfigTab: () -> Unit = {},
+    onOpenCalculatorsTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -269,49 +279,116 @@ fun DashboardLanScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    val (_, signalColor) = signalQualityLabel(networkInfo.rssiDbm)
+                    val (signalLabel, signalColor) = signalQualityLabel(networkInfo.rssiDbm)
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = if (networkInfo.isConnected) EmeraldOk.copy(alpha = 0.2f) else CoralError.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(50)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (networkInfo.isConnected) EmeraldOk else CoralError)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = networkInfo.ssid,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        if (networkInfo.isWifi && networkInfo.rssiDbm > -110) {
                             Surface(
-                                color = signalColor.copy(alpha = 0.2f),
+                                color = if (networkInfo.isConnected) EmeraldOk.copy(alpha = 0.2f) else CoralError.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(50)
                             ) {
-                                Text(
-                                    text = "${networkInfo.rssiDbm} dBm • Ch ${networkInfo.channel}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (networkInfo.isConnected) EmeraldOk else CoralError)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = networkInfo.ssid,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    color = ElectricCyan.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = ElectricCyan,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                if (networkInfo.isWifi && networkInfo.rssiDbm > -110) {
+                                    Surface(
+                                        color = signalColor.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            text = "$signalLabel • Ch ${networkInfo.channel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            FastNetSignalArc(
+                                rssiDbm = networkInfo.rssiDbm,
+                                isConnected = networkInfo.isConnected,
+                                color = signalColor
+                            )
                         }
+
+                        FastNetScanPulseButton(
+                            isScanning = isScanning,
+                            progress = scanProgress,
+                            deviceCount = discoveredDevices.size,
+                            onClick = {
+                                if (isScanning) {
+                                    onStopScan()
+                                } else if (networkInfo.localNetworkPermissionMissing && Build.VERSION.SDK_INT >= 37) {
+                                    val perms = buildList {
+                                        add("android.permission.ACCESS_LOCAL_NETWORK")
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                                        }
+                                    }.toTypedArray()
+                                    localNetworkPermissionLauncher.launch(perms)
+                                } else {
+                                    onStartScan()
+                                }
+                            }
+                        )
+                    }
+
+                    if (scanStatus.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        val isWarning = scanStatus.startsWith("Chưa kết nối") ||
+                            scanStatus.startsWith("Dải IP không hợp lệ") ||
+                            scanStatus.startsWith("Cần cấp quyền") ||
+                            scanStatus.contains("bị chặn")
+                        Text(
+                            text = scanStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isWarning) AmberWarn else Color(0xFFE0F2FE),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -369,30 +446,75 @@ fun DashboardLanScreen(
             }
         }
 
-        // Live Network Telemetry Grid
+        // FastNet 4-Tile Quick Actions
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FastNetQuickTile(
+                    title = "Tốc độ",
+                    subtitle = "Speed Test",
+                    icon = Icons.Rounded.Speed,
+                    accent = ElectricCyan,
+                    onClick = onOpenSpeedTest,
+                    testTag = "quick_speed_tile",
+                    modifier = Modifier.weight(1f)
+                )
+                FastNetQuickTile(
+                    title = "Quét QR",
+                    subtitle = "WiFi / Cam",
+                    icon = Icons.Rounded.QrCodeScanner,
+                    accent = EmeraldOk,
+                    onClick = onOpenQrScanner,
+                    testTag = "quick_qr_scan_button",
+                    modifier = Modifier.weight(1f)
+                )
+                FastNetQuickTile(
+                    title = "IP nhanh",
+                    subtitle = "ONVIF",
+                    icon = Icons.Rounded.Tune,
+                    accent = Color(0xFF38BDF8),
+                    onClick = onOpenQuickConfigTab,
+                    testTag = "quick_config_tile",
+                    modifier = Modifier.weight(1f)
+                )
+                FastNetQuickTile(
+                    title = "Sụt áp",
+                    subtitle = "DORI / UPS",
+                    icon = Icons.Rounded.Bolt,
+                    accent = AmberWarn,
+                    onClick = onOpenCalculatorsTab,
+                    testTag = "quick_calc_tile",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Compact Network Telemetry & Subnet Bar
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Thông số mạng tại nhà khách",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "Kết nối hiện tại",
+                            style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
                         if (networkInfo.gatewayIp != "--") {
-                            Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = { openUrlInBrowser(context, "http://${networkInfo.gatewayIp}") },
                                 label = { Text("Mở Modem", maxLines = 1) },
@@ -408,157 +530,44 @@ fun DashboardLanScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         MonospaceMetricTile(
-                            label = "IP Thiết bị (LAN)",
+                            label = "IP LAN",
                             value = networkInfo.localIp,
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         MonospaceMetricTile(
-                            label = "Gateway / Modem",
+                            label = "Gateway",
                             value = networkInfo.gatewayIp,
                             accent = EmeraldOk,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    Spacer(Modifier.height(8.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MonospaceMetricTile(
-                            label = "IP Public (WAN)",
-                            value = networkInfo.wanIp ?: "Chưa có WAN",
-                            modifier = Modifier.weight(1f)
-                        )
-                        MonospaceMetricTile(
-                            label = "DNS Server",
-                            value = networkInfo.dnsServers.firstOrNull() ?: "--",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Quick Actions + Subnet Scanner Control
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Quét mạng LAN & Camera ONVIF",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        MonospaceMetricTile(
+                            label = "IP WAN",
+                            value = networkInfo.wanIp ?: "Chưa có",
+                            modifier = Modifier.weight(1f)
+                        )
                         OutlinedTextField(
                             value = customSubnetPrefix,
                             onValueChange = onSubnetPrefixChange,
-                            label = { Text("Dải IP (.1–254)") },
+                            label = { Text("Dải quét (.1–254)") },
                             placeholder = { Text("192.168.1") },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("subnet_prefix_input")
-                        )
-
-                        FilledTonalButton(
-                            onClick = onOpenQrScanner,
-                            modifier = Modifier.testTag("quick_qr_scan_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCodeScanner,
-                                contentDescription = "Quét QR",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Quét QR")
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Button(
-                            onClick = {
-                                if (isScanning) {
-                                    onStopScan()
-                                } else if (networkInfo.localNetworkPermissionMissing && Build.VERSION.SDK_INT >= 37) {
-                                    val perms = buildList {
-                                        add("android.permission.ACCESS_LOCAL_NETWORK")
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            add(Manifest.permission.NEARBY_WIFI_DEVICES)
-                                        }
-                                    }.toTypedArray()
-                                    localNetworkPermissionLauncher.launch(perms)
-                                } else {
-                                    onStartScan()
-                                }
-                            },
-                            colors = if (isScanning) {
-                                ButtonDefaults.buttonColors(containerColor = CoralError)
-                            } else {
-                                ButtonDefaults.buttonColors()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("start_lan_scan_button")
-                        ) {
-                            Icon(
-                                imageVector = if (isScanning) Icons.Rounded.Stop else Icons.Rounded.Radar,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (isScanning) "Dừng quét" else "Quét LAN & ONVIF")
-                        }
-                    }
-
-                    AnimatedVisibility(visible = isScanning || scanProgress > 0f) {
-                        Column(modifier = Modifier.padding(top = 10.dp)) {
-                            LinearProgressIndicator(
-                                progress = { scanProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                            )
-                        }
-                    }
-
-                    if (scanStatus.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        val isWarning = scanStatus.startsWith("Chưa kết nối") ||
-                            scanStatus.startsWith("Dải IP không hợp lệ") ||
-                            scanStatus.startsWith("Cần cấp quyền") ||
-                            scanStatus.contains("bị chặn")
-                        Text(
-                            text = scanStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isWarning) AmberWarn else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

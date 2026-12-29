@@ -247,6 +247,9 @@ class TechNetViewModel @JvmOverloads constructor(
     private val _requestedCameraTab = MutableStateFlow<Int?>(null)
     val requestedCameraTab: StateFlow<Int?> = _requestedCameraTab.asStateFlow()
 
+    private val _requestedMonitorTab = MutableStateFlow<Int?>(null)
+    val requestedMonitorTab: StateFlow<Int?> = _requestedMonitorTab.asStateFlow()
+
     private var lanScanJob: Job? = null
     private var wifiScanJob: Job? = null
     private var pingJob: Job? = null
@@ -880,8 +883,20 @@ class TechNetViewModel @JvmOverloads constructor(
         }
     }
 
+    fun requestCameraTab(index: Int) {
+        _requestedCameraTab.value = index
+    }
+
     fun clearRequestedCameraTab() {
         _requestedCameraTab.value = null
+    }
+
+    fun requestMonitorTab(index: Int) {
+        _requestedMonitorTab.value = index
+    }
+
+    fun clearRequestedMonitorTab() {
+        _requestedMonitorTab.value = null
     }
 
     fun updateQuickConfig(transform: (QuickConfigState) -> QuickConfigState) {

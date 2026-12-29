@@ -25,6 +25,7 @@ import com.example.data.WakeOnLan
 import com.example.model.ActiveNetworkInfo
 import com.example.ui.TechNetViewModel
 import com.example.ui.screens.QuickConfigTab
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpeedAndTracerouteTab
 import com.example.ui.screens.SubnetAndCableTab
 import com.example.ui.theme.TechNetTheme
@@ -138,11 +139,32 @@ class ExampleRobolectricTest {
     }
 
     val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    composeTestRule.onNodeWithTag("fastnet_speed_gauge").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("run_speed_test_button"))
     composeTestRule.onNodeWithTag("run_speed_test_button").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("run_traceroute_button"))
     composeTestRule.onNodeWithTag("run_traceroute_button").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("send_wol_button"))
     composeTestRule.onNodeWithTag("send_wol_button").assertIsDisplayed()
+  }
+
+  @Test
+  fun `settingsScreen renders ltp brand card github updater and dark mode switch`() {
+    composeTestRule.setContent {
+      TechNetTheme(darkTheme = true) {
+        SettingsScreen(
+          isDarkTheme = true,
+          githubRepo = "pnct2100/APK-san-ip",
+          onToggleTheme = {}
+        )
+      }
+    }
+
+    val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    composeTestRule.onNodeWithTag("ltp_brand_banner_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("github_update_card").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("settings_dark_mode_switch"))
+    composeTestRule.onNodeWithTag("settings_dark_mode_switch").assertIsDisplayed()
   }
 
   @Test

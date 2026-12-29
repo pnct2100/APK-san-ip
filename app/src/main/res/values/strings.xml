@@ -3,11 +3,11 @@
     <string name="app_subtitle">Trợ lý Kỹ thuật Mạng &amp; CCTV</string>
 
     <!-- Navigation -->
-    <string name="nav_lan">Quét LAN</string>
+    <string name="nav_lan">Trang chủ</string>
     <string name="nav_wifi">WiFi</string>
-    <string name="nav_monitor">Giám sát</string>
-    <string name="nav_tools">Camera &amp; Tool</string>
-    <string name="nav_checklist">Bàn giao</string>
+    <string name="nav_monitor">Tốc độ</string>
+    <string name="nav_tools">Camera</string>
+    <string name="nav_checklist">Cài đặt</string>
 
     <!-- Common -->
     <string name="action_scan_lan">Quét LAN &amp; ONVIF</string>

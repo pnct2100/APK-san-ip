@@ -92,10 +92,19 @@ fun NetworkMonitorScreen(
     onWolMacChange: (String) -> Unit,
     onWolBroadcastChange: (String) -> Unit,
     onSendWol: () -> Unit,
+    requestedTab: Int? = null,
+    onTabHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(3) }
     val tabs = listOf("Ping", "Quét Port", "DNS / DDNS", "Tốc độ & WoL")
+
+    androidx.compose.runtime.LaunchedEffect(requestedTab) {
+        if (requestedTab != null && requestedTab in tabs.indices) {
+            selectedTab = requestedTab
+            onTabHandled()
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {

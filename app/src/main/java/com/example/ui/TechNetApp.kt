@@ -12,14 +12,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -65,14 +65,13 @@ import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.GitHubUpdateStatus
 import com.example.data.InAppUpdateState
-import com.example.data.SiteRecordsRepository
 import com.example.data.UpdateStatus
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CameraToolsScreen
-import com.example.ui.screens.ChecklistScreen
 import com.example.ui.screens.DashboardLanScreen
 import com.example.ui.screens.NetworkMonitorScreen
 import com.example.ui.screens.QrScannerScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WifiAnalyzerScreen
 import com.example.ui.components.copyToClipboard
 import com.example.ui.screens.authStateFlow
@@ -82,7 +81,6 @@ import kotlinx.coroutines.launch
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -98,7 +96,7 @@ object MonitorRoute
 object ToolsRoute
 
 @Serializable
-object ChecklistRoute
+object SettingsRoute
 
 @Serializable
 object QrScannerRoute
@@ -112,11 +110,11 @@ private data class TopNavItem(
 )
 
 private val topNavItems = listOf(
-    TopNavItem(LanRoute, "Quét LAN", Icons.Rounded.Radar, Icons.Outlined.Radar, "nav_lan"),
+    TopNavItem(LanRoute, "Trang chủ", Icons.Rounded.Radar, Icons.Outlined.Radar, "nav_lan"),
     TopNavItem(WifiRoute, "WiFi", Icons.Rounded.Wifi, Icons.Outlined.Wifi, "nav_wifi"),
-    TopNavItem(MonitorRoute, "Giám sát", Icons.Rounded.NetworkCheck, Icons.Outlined.NetworkCheck, "nav_monitor"),
+    TopNavItem(MonitorRoute, "Tốc độ", Icons.Rounded.Speed, Icons.Outlined.Speed, "nav_monitor"),
     TopNavItem(ToolsRoute, "Camera", Icons.Rounded.Videocam, Icons.Outlined.Videocam, "nav_tools"),
-    TopNavItem(ChecklistRoute, "Bàn giao", Icons.Rounded.Checklist, Icons.Outlined.Checklist, "nav_checklist")
+    TopNavItem(SettingsRoute, "Cài đặt", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 )
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
@@ -185,24 +183,6 @@ private fun AuthenticatedTechNetShell(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val siteRecordsViewModel: SiteRecordsViewModel? = if (userId != null) {
-        viewModel(
-            key = "site_records_$userId",
-            factory = viewModelFactory {
-                initializer {
-                    val app = checkNotNull(this[APPLICATION_KEY])
-                    val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                    SiteRecordsViewModel(
-                        repository = SiteRecordsRepository(db),
-                        currentUserId = userId
-                    )
-                }
-            }
-        )
-    } else {
-        null
-    }
-
     val networkInfo by viewModel.networkInfo.collectAsStateWithLifecycle()
     val discoveredDevices by viewModel.discoveredDevices.collectAsStateWithLifecycle()
     val deviceFilter by viewModel.deviceFilter.collectAsStateWithLifecycle()
@@ -232,8 +212,6 @@ private fun AuthenticatedTechNetShell(
     val storageCalc by viewModel.storageCalc.collectAsStateWithLifecycle()
 
     val lastQrResult by viewModel.lastQrResult.collectAsStateWithLifecycle()
-    val checklistItems by viewModel.checklistItems.collectAsStateWithLifecycle()
-    val handoverNote by viewModel.handoverNote.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubToken by viewModel.githubToken.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
@@ -247,22 +225,7 @@ private fun AuthenticatedTechNetShell(
     val wolResult by viewModel.wolResult.collectAsStateWithLifecycle()
     val quickConfigState by viewModel.quickConfigState.collectAsStateWithLifecycle()
     val requestedCameraTab by viewModel.requestedCameraTab.collectAsStateWithLifecycle()
-
-    val siteRecordsState: SiteRecordsUiState = if (siteRecordsViewModel != null) {
-        siteRecordsViewModel.recordsState.collectAsStateWithLifecycle().value
-    } else {
-        SiteRecordsUiState.Success(emptyList())
-    }
-    val isSavingRecord: Boolean = if (siteRecordsViewModel != null) {
-        siteRecordsViewModel.isSaving.collectAsStateWithLifecycle().value
-    } else {
-        false
-    }
-    val recordActionMessage: String? = if (siteRecordsViewModel != null) {
-        siteRecordsViewModel.actionMessage.collectAsStateWithLifecycle().value
-    } else {
-        null
-    }
+    val requestedMonitorTab by viewModel.requestedMonitorTab.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -294,12 +257,6 @@ private fun AuthenticatedTechNetShell(
         }
     }
 
-    LaunchedEffect(recordActionMessage) {
-        val msg = recordActionMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message = msg)
-        siteRecordsViewModel?.clearMessage()
-    }
-
     LaunchedEffect(wolResult) {
         val res = wolResult ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message = res.message)
@@ -318,7 +275,7 @@ private fun AuthenticatedTechNetShell(
                 )
                 if (res == SnackbarResult.ActionPerformed) {
                     viewModel.downloadAndInstallGitHubUpdate()
-                    navigateTopLevel(ChecklistRoute)
+                    navigateTopLevel(SettingsRoute)
                 }
             }
 
@@ -326,10 +283,10 @@ private fun AuthenticatedTechNetShell(
                 val apkPath = githubUpdateState.downloadedApkPath
                 if (githubUpdateState.signatureMismatch) {
                     snackbarHostState.showSnackbar(
-                        message = "Bản mới lệch chữ ký số — xem hướng dẫn trong mục Bàn giao.",
+                        message = "Bản mới lệch chữ ký số — xem hướng dẫn trong mục Cài đặt.",
                         duration = SnackbarDuration.Long
                     )
-                    navigateTopLevel(ChecklistRoute)
+                    navigateTopLevel(SettingsRoute)
                 } else {
                     if (!apkPath.isNullOrBlank() && autoLaunchedApkPath != apkPath) {
                         autoLaunchedApkPath = apkPath
@@ -457,6 +414,7 @@ private fun AuthenticatedTechNetShell(
                                 onOpenQrScanner = { navController.navigate(QrScannerRoute) },
                                 onPingIp = { ip ->
                                     viewModel.startPingToHost(ip)
+                                    viewModel.requestMonitorTab(0)
                                     navigateTopLevel(MonitorRoute)
                                 },
                                 onOpenRtspForDevice = { device ->
@@ -475,6 +433,18 @@ private fun AuthenticatedTechNetShell(
                                 },
                                 onOpenQuickConfigForDevice = { device ->
                                     viewModel.prefillQuickConfigFromDevice(device)
+                                    navigateTopLevel(ToolsRoute)
+                                },
+                                onOpenSpeedTest = {
+                                    viewModel.requestMonitorTab(3)
+                                    navigateTopLevel(MonitorRoute)
+                                },
+                                onOpenQuickConfigTab = {
+                                    viewModel.requestCameraTab(4)
+                                    navigateTopLevel(ToolsRoute)
+                                },
+                                onOpenCalculatorsTab = {
+                                    viewModel.requestCameraTab(5)
                                     navigateTopLevel(ToolsRoute)
                                 }
                             )
@@ -522,7 +492,9 @@ private fun AuthenticatedTechNetShell(
                                 onToggleTraceroute = viewModel::toggleTraceroute,
                                 onWolMacChange = viewModel::updateWolMac,
                                 onWolBroadcastChange = viewModel::updateWolBroadcast,
-                                onSendWol = viewModel::sendWol
+                                onSendWol = viewModel::sendWol,
+                                requestedTab = requestedMonitorTab,
+                                onTabHandled = viewModel::clearRequestedMonitorTab
                             )
                         }
 
@@ -539,6 +511,7 @@ private fun AuthenticatedTechNetShell(
                                 onOpenQrScanner = { navController.navigate(QrScannerRoute) },
                                 onPingIp = { ip ->
                                     viewModel.startPingToHost(ip)
+                                    viewModel.requestMonitorTab(0)
                                     navigateTopLevel(MonitorRoute)
                                 },
                                 defaultSubnetIp = networkInfo.gatewayIp.takeIf { it != "--" }
@@ -559,40 +532,16 @@ private fun AuthenticatedTechNetShell(
                             )
                         }
 
-                        composable<ChecklistRoute> {
-                            ChecklistScreen(
-                                items = checklistItems,
-                                handoverNote = handoverNote,
+                        composable<SettingsRoute> {
+                            SettingsScreen(
+                                isDarkTheme = isDarkTheme,
                                 updateState = updateState,
                                 githubRepo = githubRepo,
                                 githubToken = githubToken,
                                 githubUpdateState = githubUpdateState,
                                 isCloudSyncConfigured = userId != null,
                                 userEmail = userEmail,
-                                siteRecordsState = siteRecordsState,
-                                isSavingRecord = isSavingRecord,
-                                networkInfo = networkInfo,
-                                discoveredDevices = discoveredDevices,
-                                onToggleItem = viewModel::toggleChecklistItem,
-                                onNoteChange = viewModel::updateHandoverNote,
-                                onResetChecklist = viewModel::resetChecklist,
-                                buildShareReport = viewModel::buildHandoverReportText,
-                                onSaveSiteRecord = { customerName, phone, address, ssid, gw, wan, devices, note, onSaved ->
-                                    siteRecordsViewModel?.saveSiteRecord(
-                                        customerName = customerName,
-                                        customerPhone = phone,
-                                        address = address,
-                                        wifiSsid = ssid,
-                                        gatewayIp = gw,
-                                        wanIp = wan,
-                                        deviceSummary = devices,
-                                        handoverNote = note,
-                                        completedChecklistCount = checklistItems.count { it.isDone },
-                                        totalChecklistCount = checklistItems.size,
-                                        onSuccess = onSaved
-                                    )
-                                },
-                                onDeleteSiteRecord = { id -> siteRecordsViewModel?.deleteRecord(id) },
+                                onToggleTheme = viewModel::toggleTheme,
                                 onSignOut = {
                                     signOutFromGoogle(credentialManager, scope)
                                 },

@@ -63,6 +63,7 @@ import com.example.data.SpeedTestState
 import com.example.data.SubnetCalculator
 import com.example.data.TracerouteHop
 import com.example.data.WolResult
+import com.example.ui.components.FastNetSpeedGauge
 import com.example.ui.components.MonospaceMetricTile
 import com.example.ui.components.copyToClipboard
 import com.example.ui.theme.AmberWarn
@@ -128,29 +129,36 @@ fun SpeedAndTracerouteTab(
                         }
                     }
 
+                    val shownSpeed = speedTestState.finalMbps ?: speedTestState.currentMbps
+                    FastNetSpeedGauge(
+                        speedMbps = shownSpeed,
+                        isRunning = speedTestState.isRunning,
+                        latencyMs = speedTestState.latencyMs
+                    )
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val shownSpeed = speedTestState.finalMbps ?: speedTestState.currentMbps
                         MonospaceMetricTile(
-                            label = "Tốc độ tải xuống",
-                            value = if (shownSpeed > 0.0) {
-                                "${String.format(Locale.US, "%.1f", shownSpeed)} Mbps"
+                            label = "Tốc độ đỉnh",
+                            value = if (speedTestState.peakMbps > 0.0) {
+                                "${String.format(Locale.US, "%.1f", speedTestState.peakMbps)} Mbps"
                             } else "-- Mbps",
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         MonospaceMetricTile(
-                            label = "Đỉnh / TTFB",
-                            value = "${if (speedTestState.peakMbps > 0) String.format(Locale.US, "%.1f", speedTestState.peakMbps) else "--"} / ${speedTestState.latencyMs ?: "--"}ms",
+                            label = "Độ trễ TTFB",
+                            value = speedTestState.latencyMs?.let { "$it ms" } ?: "-- ms",
+                            accent = EmeraldOk,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    AnimatedVisibility(visible = speedTestState.isRunning || speedTestState.progress > 0f) {
+                    AnimatedVisibility(visible = speedTestState.isRunning && speedTestState.progress > 0f) {
                         LinearProgressIndicator(
                             progress = { speedTestState.progress.coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
+                                .height(5.dp)
                                 .clip(RoundedCornerShape(4.dp))
                         )
                     }
