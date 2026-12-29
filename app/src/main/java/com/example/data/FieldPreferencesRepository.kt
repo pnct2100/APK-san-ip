@@ -24,6 +24,7 @@ class FieldPreferencesRepository(private val context: Context) {
         val HANDOVER_NOTE = stringPreferencesKey("handover_note")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val GITHUB_TOKEN = stringPreferencesKey("github_token")
+        val AUTO_DOWNLOAD_UPDATE = booleanPreferencesKey("auto_download_update")
     }
 
     val isDarkTheme: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -44,6 +45,10 @@ class FieldPreferencesRepository(private val context: Context) {
 
     val githubToken: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.GITHUB_TOKEN] ?: ""
+    }
+
+    val autoDownloadUpdate: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AUTO_DOWNLOAD_UPDATE] ?: true
     }
 
     val checklistItems: Flow<List<ChecklistItemState>> = context.dataStore.data.map { prefs ->
@@ -74,6 +79,10 @@ class FieldPreferencesRepository(private val context: Context) {
 
     suspend fun setGithubToken(token: String) {
         context.dataStore.edit { it[Keys.GITHUB_TOKEN] = token }
+    }
+
+    suspend fun setAutoDownloadUpdate(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_DOWNLOAD_UPDATE] = enabled }
     }
 
     suspend fun toggleChecklistItem(id: String) {

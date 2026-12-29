@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.Rj45Pin
 import com.example.data.Rj45PinoutReference
+import com.example.data.SpeedTestPhase
 import com.example.data.SpeedTestState
 import com.example.data.SubnetCalculator
 import com.example.data.TracerouteHop
@@ -122,14 +123,21 @@ fun SpeedAndTracerouteTab(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Kiểm tra băng thông tải xuống thực tế & đánh giá xem camera từ xa",
+                                text = when (speedTestState.phase) {
+                                    SpeedTestPhase.DOWNLOAD -> "Đang đo tốc độ Tải xuống (Download)..."
+                                    SpeedTestPhase.UPLOAD -> "Đang đo tốc độ Tải lên (Upload)..."
+                                    else -> "Đo tốc độ Tải xuống, Tải lên & đánh giá xem camera từ xa"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    val shownSpeed = speedTestState.finalMbps ?: speedTestState.currentMbps
+                    val shownSpeed = when (speedTestState.phase) {
+                        SpeedTestPhase.UPLOAD -> speedTestState.uploadMbps ?: speedTestState.currentMbps
+                        else -> speedTestState.finalMbps ?: speedTestState.currentMbps
+                    }
                     FastNetSpeedGauge(
                         speedMbps = shownSpeed,
                         isRunning = speedTestState.isRunning,
@@ -138,16 +146,26 @@ fun SpeedAndTracerouteTab(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MonospaceMetricTile(
-                            label = "Tốc độ đỉnh",
+                            label = "Đỉnh tải xuống",
                             value = if (speedTestState.peakMbps > 0.0) {
-                                "${String.format(Locale.US, "%.1f", speedTestState.peakMbps)} Mbps"
-                            } else "-- Mbps",
+                                "${String.format(Locale.US, "%.1f", speedTestState.peakMbps)}"
+                            } else "--",
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         MonospaceMetricTile(
-                            label = "Độ trễ TTFB",
-                            value = speedTestState.latencyMs?.let { "$it ms" } ?: "-- ms",
+                            label = "Tải lên (Mbps)",
+                            value = speedTestState.uploadMbps?.let {
+                                String.format(Locale.US, "%.1f", it)
+                            } ?: "--",
+                            accent = AmberWarn,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("speed_test_upload_tile")
+                        )
+                        MonospaceMetricTile(
+                            label = "Ping TTFB",
+                            value = speedTestState.latencyMs?.let { "${it}ms" } ?: "--",
                             accent = EmeraldOk,
                             modifier = Modifier.weight(1f)
                         )

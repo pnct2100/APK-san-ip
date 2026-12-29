@@ -113,15 +113,15 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới & Giao diện (v1.09):**
-            - Làm mới giao diện trực quan phong cách **FastNet**:
-              - Nút tròn **QUÉT LAN** phát xung radar kèm vòng tiến độ ngay màn hình chính.
-              - Đồng hồ **RSSI WiFi dạng cung** và 4 ô truy cập nhanh (**Tốc độ**, **Quét QR**, **IP nhanh**, **Sụt áp/DORI**).
-              - Đồng hồ **Speed Test dạng vòm** (Mbps, tốc độ đỉnh, độ trễ Ping TTFB) ngay tab **Tốc độ**.
-            - Bỏ mục **Bàn giao / Checklist**, thay bằng tab **Cài đặt** gọn nhẹ chứa logo **LTP**, phiên bản, đổi chế độ Sáng/Tối và **Cập nhật trực tiếp từ GitHub**.
+            **Tính năng mới (v1.10):**
+            - **Tự động tải APK cập nhật**: thêm công tắc *Tự động tải APK khi có bản mới* (mặc định bật) trong mục **Cài đặt**, tự tải nền và mở trình cài đặt khi phát hiện bản mới cùng chữ ký.
+            - **Hiển thị chữ ký bản đang cài (SHA-256)**: đối chiếu trực tiếp với mã SHA-256 của bản Release ngay trong **Cài đặt** để tránh nhầm khóa ký.
+            - **Đo tốc độ Tải lên (Upload Mbps)**: đo thực tế cả Download (4 MB) & Upload (2 MB) kèm đánh giá khả năng đẩy luồng camera xem từ xa.
+            - **Đánh giá chất lượng đường truyền Ping**: tự chấm mức ổn định (*4K / VoIP / CCTV Live*, *Khá*, *Giật lag / Mất gói*) dựa trên độ trễ, Jitter và Loss.
+            - **Kiểm tra SSL/TLS & Header bảo mật**: ngay trong tab **DNS & SSL**, kiểm tra phiên bản TLS, ngày hết hạn chứng chỉ HTTPS, mã SHA-256 và 4 header bảo mật (`HSTS`, `X-Frame-Options`, `CSP`, `X-Content-Type-Options`).
 
-            **Từ v1.08:**
-            - Căn lề trắng cho biểu tượng LTP, kiểm tra chữ ký SHA-256 trước khi cài và ghi rõ mã SHA-256 trên mỗi bản Release.
+            **Từ v1.09:**
+            - Giao diện trực quan phong cách FastNet, nút quét LAN phát xung radar, đồng hồ Speed Test & tab Cài đặt gọn nhẹ.
 
             **Thông tin chữ ký số APK:**
             - Nguồn khóa: `${{ steps.signing.outputs.source }}`

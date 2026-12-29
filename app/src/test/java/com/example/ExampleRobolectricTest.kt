@@ -140,6 +140,8 @@ class ExampleRobolectricTest {
 
     val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
     composeTestRule.onNodeWithTag("fastnet_speed_gauge").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("speed_test_upload_tile"))
+    composeTestRule.onNodeWithTag("speed_test_upload_tile").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("run_speed_test_button"))
     composeTestRule.onNodeWithTag("run_speed_test_button").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("run_traceroute_button"))
@@ -163,6 +165,10 @@ class ExampleRobolectricTest {
     val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
     composeTestRule.onNodeWithTag("ltp_brand_banner_card").assertIsDisplayed()
     composeTestRule.onNodeWithTag("github_update_card").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("installed_cert_fingerprint_chip"))
+    composeTestRule.onNodeWithTag("installed_cert_fingerprint_chip").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("auto_download_update_switch"))
+    composeTestRule.onNodeWithTag("auto_download_update_switch").assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("settings_dark_mode_switch"))
     composeTestRule.onNodeWithTag("settings_dark_mode_switch").assertIsDisplayed()
   }

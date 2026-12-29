@@ -205,6 +205,9 @@ private fun AuthenticatedTechNetShell(
     val dnsDomainInput by viewModel.dnsDomainInput.collectAsStateWithLifecycle()
     val dnsResult by viewModel.dnsResult.collectAsStateWithLifecycle()
     val isResolvingDns by viewModel.isResolvingDns.collectAsStateWithLifecycle()
+    val webSecurityTarget by viewModel.webSecurityTarget.collectAsStateWithLifecycle()
+    val webSecurityResult by viewModel.webSecurityResult.collectAsStateWithLifecycle()
+    val isCheckingWebSecurity by viewModel.isCheckingWebSecurity.collectAsStateWithLifecycle()
 
     val cctvConfig by viewModel.cctvConfig.collectAsStateWithLifecycle()
     val rtspProbeResult by viewModel.rtspProbeResult.collectAsStateWithLifecycle()
@@ -214,6 +217,7 @@ private fun AuthenticatedTechNetShell(
     val lastQrResult by viewModel.lastQrResult.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubToken by viewModel.githubToken.collectAsStateWithLifecycle()
+    val autoDownloadUpdate by viewModel.autoDownloadUpdate.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
 
     val speedTestState by viewModel.speedTestState.collectAsStateWithLifecycle()
@@ -474,6 +478,9 @@ private fun AuthenticatedTechNetShell(
                                 dnsDomainInput = dnsDomainInput,
                                 dnsResult = dnsResult,
                                 isResolvingDns = isResolvingDns,
+                                webSecurityTarget = webSecurityTarget,
+                                webSecurityResult = webSecurityResult,
+                                isCheckingWebSecurity = isCheckingWebSecurity,
                                 speedTestState = speedTestState,
                                 tracerouteTarget = tracerouteTarget,
                                 tracerouteHops = tracerouteHops,
@@ -487,6 +494,8 @@ private fun AuthenticatedTechNetShell(
                                 onRunPortScan = viewModel::runPortScan,
                                 onDnsDomainChange = viewModel::updateDnsDomain,
                                 onRunDnsLookup = viewModel::runDnsLookup,
+                                onWebSecurityTargetChange = viewModel::updateWebSecurityTarget,
+                                onRunWebSecurityCheck = viewModel::runWebSecurityCheck,
                                 onToggleSpeedTest = viewModel::toggleSpeedTest,
                                 onTracerouteTargetChange = viewModel::updateTracerouteTarget,
                                 onToggleTraceroute = viewModel::toggleTraceroute,
@@ -539,9 +548,11 @@ private fun AuthenticatedTechNetShell(
                                 githubRepo = githubRepo,
                                 githubToken = githubToken,
                                 githubUpdateState = githubUpdateState,
+                                autoDownloadUpdate = autoDownloadUpdate,
                                 isCloudSyncConfigured = userId != null,
                                 userEmail = userEmail,
                                 onToggleTheme = viewModel::toggleTheme,
+                                onToggleAutoDownloadUpdate = viewModel::setAutoDownloadUpdate,
                                 onSignOut = {
                                     signOutFromGoogle(credentialManager, scope)
                                 },

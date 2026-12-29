@@ -5,8 +5,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -29,18 +32,71 @@ data class SubnetCalcResult(
     val error: String? = null
 )
 
+enum class SpeedTestPhase {
+    IDLE,
+    DOWNLOAD,
+    UPLOAD,
+    DONE
+}
+
 data class SpeedTestState(
     val isRunning: Boolean = false,
+    val phase: SpeedTestPhase = SpeedTestPhase.IDLE,
     val progress: Float = 0f,
     val currentMbps: Double = 0.0,
     val peakMbps: Double = 0.0,
     val finalMbps: Double? = null,
+    val uploadMbps: Double? = null,
+    val peakUploadMbps: Double = 0.0,
     val latencyMs: Long? = null,
     val bytesDownloaded: Long = 0L,
     val statusMessage: String = "Sẵn sàng đo tốc độ đường truyền mạng tại công trình",
     val cctvAdvice: String? = null,
     val isError: Boolean = false
 )
+
+enum class PingQualityLevel {
+    IDLE,
+    EXCELLENT,
+    GOOD,
+    POOR
+}
+
+data class PingQualityReport(
+    val level: PingQualityLevel,
+    val titleVi: String,
+    val detailVi: String
+)
+
+object PingQualityEvaluator {
+    fun evaluate(avgMs: Long?, jitterMs: Long?, lossPercent: Int, sampleCount: Int): PingQualityReport {
+        if (sampleCount <= 0 || avgMs == null) {
+            return PingQualityReport(
+                level = PingQualityLevel.IDLE,
+                titleVi = "Chưa có dữ liệu chất lượng",
+                detailVi = "Bấm Ping để đánh giá độ ổn định cho xem Camera 4K / VoIP."
+            )
+        }
+        val safeJitter = jitterMs ?: 0L
+        return when {
+            lossPercent == 0 && avgMs <= 35L && safeJitter <= 15L -> PingQualityReport(
+                level = PingQualityLevel.EXCELLENT,
+                titleVi = "Rất ổn định (4K / VoIP / CCTV Live)",
+                detailVi = "Độ trễ thấp ($avgMs ms), jitter $safeJitter ms, không mất gói."
+            )
+            lossPercent <= 3 && avgMs <= 90L && safeJitter <= 35L -> PingQualityReport(
+                level = PingQualityLevel.GOOD,
+                titleVi = "Khá ổn định (Full HD / Xem từ xa)",
+                detailVi = "Phù hợp xem camera luồng chính và gọi thoại."
+            )
+            else -> PingQualityReport(
+                level = PingQualityLevel.POOR,
+                titleVi = "Không ổn định (Nguy cơ giật lag / rớt hình)",
+                detailVi = "Loss $lossPercent%, trễ $avgMs ms, jitter $safeJitter ms — kiểm tra cáp/sóng WiFi."
+            )
+        }
+    }
+}
 
 data class TracerouteHop(
     val ttl: Int,
@@ -212,6 +268,7 @@ class SpeedTestEngine {
     private val client = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     suspend fun runDownloadTest(
@@ -220,6 +277,7 @@ class SpeedTestEngine {
         onUpdate(
             SpeedTestState(
                 isRunning = true,
+                phase = SpeedTestPhase.DOWNLOAD,
                 progress = 0.05f,
                 statusMessage = "Đang đo độ trễ (TTFB) tới máy chủ kiểm tra..."
             )
@@ -229,7 +287,7 @@ class SpeedTestEngine {
         val testUrl = "https://speed.cloudflare.com/__down?bytes=$targetBytes"
         val startNs = System.nanoTime()
 
-        return@withContext runCatching {
+        val downloadResult = runCatching {
             val req = Request.Builder()
                 .url(testUrl)
                 .header("Cache-Control", "no-store")
@@ -239,6 +297,7 @@ class SpeedTestEngine {
                 if (!resp.isSuccessful) {
                     return@runCatching SpeedTestState(
                         isRunning = false,
+                        phase = SpeedTestPhase.IDLE,
                         progress = 0f,
                         isError = true,
                         statusMessage = "Máy chủ đo tốc độ phản hồi lỗi (HTTP ${resp.code}). Kiểm tra Internet."
@@ -248,6 +307,7 @@ class SpeedTestEngine {
                 val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                 val body = resp.body ?: return@runCatching SpeedTestState(
                     isRunning = false,
+                    phase = SpeedTestPhase.IDLE,
                     progress = 0f,
                     isError = true,
                     statusMessage = "Không nhận được dữ liệu kiểm tra từ máy chủ."
@@ -271,16 +331,17 @@ class SpeedTestEngine {
                         val nowMs = System.currentTimeMillis()
                         if (nowMs - lastEmitMs > 120L) {
                             lastEmitMs = nowMs
-                            val progress = (0.1f + (totalRead.toFloat() / targetBytes) * 0.9f).coerceIn(0.1f, 0.98f)
+                            val progress = (0.08f + (totalRead.toFloat() / targetBytes) * 0.48f).coerceIn(0.08f, 0.56f)
                             onUpdate(
                                 SpeedTestState(
                                     isRunning = true,
+                                    phase = SpeedTestPhase.DOWNLOAD,
                                     progress = progress,
                                     currentMbps = mbps,
                                     peakMbps = peakMbps,
                                     latencyMs = latencyMs,
                                     bytesDownloaded = totalRead,
-                                    statusMessage = "Đang tải dữ liệu kiểm tra (${totalRead / 1024} KB)..."
+                                    statusMessage = "Đang đo Tải xuống (${totalRead / 1024} KB)..."
                                 )
                             )
                         }
@@ -288,38 +349,145 @@ class SpeedTestEngine {
                 }
 
                 val totalElapsedSec = ((System.nanoTime() - streamStartNs) / 1_000_000_000.0).coerceAtLeast(0.05)
-                val finalMbps = (totalRead * 8.0) / (totalElapsedSec * 1_000_000.0)
-                val advice = evaluateCctvBandwidth(finalMbps)
+                val finalDownMbps = (totalRead * 8.0) / (totalElapsedSec * 1_000_000.0)
                 SpeedTestState(
-                    isRunning = false,
-                    progress = 1f,
-                    currentMbps = finalMbps,
-                    peakMbps = peakMbps.coerceAtLeast(finalMbps),
-                    finalMbps = finalMbps,
+                    isRunning = true,
+                    phase = SpeedTestPhase.UPLOAD,
+                    progress = 0.6f,
+                    currentMbps = finalDownMbps,
+                    peakMbps = peakMbps.coerceAtLeast(finalDownMbps),
+                    finalMbps = finalDownMbps,
                     latencyMs = latencyMs,
                     bytesDownloaded = totalRead,
-                    statusMessage = "Hoàn tất đo tốc độ (${totalRead / 1024} KB) • Độ trễ TTFB: ${latencyMs} ms",
-                    cctvAdvice = advice,
-                    isError = false
+                    statusMessage = "Đang đo Tốc độ Tải lên (Upload 2 MB)..."
                 )
             }
         }.getOrElse { err ->
             if (err is CancellationException) throw err
-            SpeedTestState(
+            return@withContext SpeedTestState(
                 isRunning = false,
+                phase = SpeedTestPhase.IDLE,
                 progress = 0f,
                 isError = true,
                 statusMessage = "Không thể đo tốc độ (mất Internet hoặc bị chặn): ${err.localizedMessage ?: "Timeout"}"
             )
         }
+
+        if (downloadResult.isError || !isActive) return@withContext downloadResult
+
+        onUpdate(downloadResult)
+        val uploadOutcome = runUploadTest(
+            baseState = downloadResult,
+            onUpdate = onUpdate
+        )
+
+        val finalDown = downloadResult.finalMbps ?: downloadResult.currentMbps
+        val finalUp = uploadOutcome.first
+        val peakUp = uploadOutcome.second
+        val advice = evaluateCctvBandwidth(finalDown, finalUp)
+        val summary = if (finalUp != null) {
+            "Hoàn tất • Tải xuống ${String.format(java.util.Locale.US, "%.1f", finalDown)} Mbps • Tải lên ${String.format(java.util.Locale.US, "%.1f", finalUp)} Mbps • TTFB ${downloadResult.latencyMs ?: "--"} ms"
+        } else {
+            "Hoàn tất Tải xuống (${downloadResult.bytesDownloaded / 1024} KB) • TTFB: ${downloadResult.latencyMs ?: "--"} ms (Upload bị chặn)"
+        }
+
+        return@withContext downloadResult.copy(
+            isRunning = false,
+            phase = SpeedTestPhase.DONE,
+            progress = 1f,
+            currentMbps = finalDown,
+            uploadMbps = finalUp,
+            peakUploadMbps = peakUp,
+            statusMessage = summary,
+            cctvAdvice = advice,
+            isError = false
+        )
+    }
+
+    private suspend fun runUploadTest(
+        baseState: SpeedTestState,
+        onUpdate: (SpeedTestState) -> Unit
+    ): Pair<Double?, Double> = withContext(Dispatchers.IO) {
+        val uploadBytes = 2_000_000L
+        val chunk = ByteArray(16 * 1024) { 0x5A }
+        var peakUpMbps = 0.0
+        var finalUpMbps = 0.0
+
+        val ok = runCatching {
+            val body = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength() = uploadBytes
+                override fun writeTo(sink: BufferedSink) {
+                    val uploadStartNs = System.nanoTime()
+                    var sent = 0L
+                    var lastEmitMs = 0L
+                    while (sent < uploadBytes) {
+                        if (!isActive) throw CancellationException("Upload cancelled")
+                        val toWrite = minOf(chunk.size.toLong(), uploadBytes - sent).toInt()
+                        sink.write(chunk, 0, toWrite)
+                        sent += toWrite
+                        val elapsedSec = ((System.nanoTime() - uploadStartNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                        val mbps = (sent * 8.0) / (elapsedSec * 1_000_000.0)
+                        if (mbps > peakUpMbps) peakUpMbps = mbps
+                        finalUpMbps = mbps
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastEmitMs > 120L) {
+                            lastEmitMs = nowMs
+                            val progress = (0.6f + (sent.toFloat() / uploadBytes) * 0.38f).coerceIn(0.6f, 0.98f)
+                            onUpdate(
+                                baseState.copy(
+                                    isRunning = true,
+                                    phase = SpeedTestPhase.UPLOAD,
+                                    progress = progress,
+                                    currentMbps = mbps,
+                                    uploadMbps = mbps,
+                                    peakUploadMbps = peakUpMbps,
+                                    statusMessage = "Đang đo Tải lên (${sent / 1024} KB)..."
+                                )
+                            )
+                        }
+                    }
+                    sink.flush()
+                    val totalSec = ((System.nanoTime() - uploadStartNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                    finalUpMbps = (sent * 8.0) / (totalSec * 1_000_000.0)
+                    if (finalUpMbps > peakUpMbps) peakUpMbps = finalUpMbps
+                }
+            }
+
+            val req = Request.Builder()
+                .url("https://speed.cloudflare.com/__up")
+                .post(body)
+                .header("Cache-Control", "no-store")
+                .build()
+
+            client.newCall(req).execute().use { resp -> resp.isSuccessful }
+        }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            false
+        }
+
+        if (ok && finalUpMbps > 0.0) {
+            finalUpMbps to peakUpMbps
+        } else {
+            null to 0.0
+        }
     }
 
     companion object {
-        fun evaluateCctvBandwidth(mbps: Double): String = when {
-            mbps >= 50.0 -> "Rất tốt: Đủ xem đồng thời 8+ camera 2K/4K và backup cloud mượt mà."
-            mbps >= 20.0 -> "Tốt: Đủ xem ổn định 4–8 camera Full HD / 2K từ xa."
-            mbps >= 8.0 -> "Khá: Đủ xem 2–4 camera luồng phụ (Sub-stream) hoặc 1–2 luồng chính."
-            else -> "Yếu: Nên giảm bitrate / dùng luồng phụ (Sub-stream H.265) khi xem qua mạng."
+        fun evaluateCctvBandwidth(mbps: Double, uploadMbps: Double? = null): String {
+            val downAdvice = when {
+                mbps >= 50.0 -> "Rất tốt: Đủ xem đồng thời 8+ camera 2K/4K và backup cloud mượt mà."
+                mbps >= 20.0 -> "Tốt: Đủ xem ổn định 4–8 camera Full HD / 2K từ xa."
+                mbps >= 8.0 -> "Khá: Đủ xem 2–4 camera luồng phụ (Sub-stream) hoặc 1–2 luồng chính."
+                else -> "Yếu: Nên giảm bitrate / dùng luồng phụ (Sub-stream H.265) khi xem qua mạng."
+            }
+            if (uploadMbps == null) return downAdvice
+            val upAdvice = when {
+                uploadMbps >= 15.0 -> "Upload ${String.format(java.util.Locale.US, "%.1f", uploadMbps)} Mbps: Đẩy tốt luồng chính cho khách xem từ xa."
+                uploadMbps >= 5.0 -> "Upload ${String.format(java.util.Locale.US, "%.1f", uploadMbps)} Mbps: Đủ xem từ xa 1–3 camera FHD / nhiều luồng phụ."
+                else -> "Upload ${String.format(java.util.Locale.US, "%.1f", uploadMbps)} Mbps hơi thấp: dễ giật khi nhiều người xem đầu ghi cùng lúc."
+            }
+            return "$downAdvice\n$upAdvice"
         }
     }
 }

@@ -11,6 +11,8 @@ import com.example.data.LanAnomalyDetector
 import com.example.data.LanScannerEngine
 import com.example.data.LensDoriCalculator
 import com.example.data.OnvifQuickConfigEngine
+import com.example.data.PingQualityEvaluator
+import com.example.data.PingQualityLevel
 import com.example.data.PowerSupplyType
 import com.example.data.QrPayloadParser
 import com.example.data.Rj45PinoutReference
@@ -22,6 +24,7 @@ import com.example.data.UpsBatteryCalculator
 import com.example.data.VoltageDropCalculator
 import com.example.data.VoltageDropStatus
 import com.example.data.WakeOnLan
+import com.example.data.WebSecurityChecker
 import com.example.model.CameraBrand
 import com.example.model.DeviceCategory
 import com.example.model.DiscoveredDevice
@@ -446,5 +449,62 @@ class TechNetLogicTest {
         assertEquals(listOf("192.168.1.10", "192.168.1.11"), report.duplicateMacGroups["AA:BB:CC:11:22:33"])
         assertEquals(listOf("169.254.12.34"), report.apipaIps)
         assertEquals(listOf("192.168.0.64"), report.outOfSubnetIps)
+    }
+
+    @Test
+    fun pingQualityEvaluator_gradesIdleExcellentGoodAndPoorLinks() {
+        assertEquals(
+            PingQualityLevel.IDLE,
+            PingQualityEvaluator.evaluate(null, null, 0, 0).level
+        )
+        assertEquals(
+            PingQualityLevel.EXCELLENT,
+            PingQualityEvaluator.evaluate(18L, 4L, 0, 10).level
+        )
+        assertEquals(
+            PingQualityLevel.GOOD,
+            PingQualityEvaluator.evaluate(60L, 20L, 2, 10).level
+        )
+        assertEquals(
+            PingQualityLevel.POOR,
+            PingQualityEvaluator.evaluate(120L, 45L, 8, 10).level
+        )
+    }
+
+    @Test
+    fun speedTestEngine_includesUploadGuidanceWhenProvided() {
+        val goodBoth = SpeedTestEngine.evaluateCctvBandwidth(60.0, 20.0)
+        assertTrue(goodBoth.contains("Rất tốt"))
+        assertTrue(goodBoth.contains("Upload 20.0 Mbps"))
+
+        val lowUpload = SpeedTestEngine.evaluateCctvBandwidth(25.0, 2.5)
+        assertTrue(lowUpload.contains("hơi thấp"))
+    }
+
+    @Test
+    fun webSecurityChecker_normalizesUrlsExtractsCnComputesDaysAndScoresHeaders() {
+        assertEquals("https://google.com", WebSecurityChecker.normalizeHttpsUrl("google.com"))
+        assertEquals("https://cam.example.vn/login", WebSecurityChecker.normalizeHttpsUrl("http://cam.example.vn/login"))
+        assertNull(WebSecurityChecker.normalizeHttpsUrl("not a domain"))
+        assertNull(WebSecurityChecker.normalizeHttpsUrl("localhost"))
+
+        assertEquals(
+            "*.google.com",
+            WebSecurityChecker.extractCommonName("O=Google Trust Services,CN=*.google.com,C=US")
+        )
+
+        val now = 1_700_000_000_000L
+        assertEquals(10L, WebSecurityChecker.computeDaysRemaining(now + 10L * 86_400_000L + 1000L, now))
+        assertEquals(-5L, WebSecurityChecker.computeDaysRemaining(now - 5L * 86_400_000L, now))
+
+        val headers = WebSecurityChecker.inspectSecurityHeaders { name ->
+            when (name) {
+                "Strict-Transport-Security" -> "max-age=31536000"
+                "X-Content-Type-Options" -> "nosniff"
+                else -> null
+            }
+        }
+        assertEquals(4, headers.size)
+        assertEquals(2, headers.count { it.isPresent })
     }
 }

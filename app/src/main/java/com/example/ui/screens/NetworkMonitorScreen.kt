@@ -19,11 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsInputComponent
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,9 +48,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.PingQualityEvaluator
+import com.example.data.PingQualityLevel
 import com.example.data.SpeedTestState
 import com.example.data.TracerouteHop
+import com.example.data.WebSecurityResult
 import com.example.data.WolResult
 import com.example.model.ActiveNetworkInfo
 import com.example.model.DiscoveredDevice
@@ -73,6 +81,9 @@ fun NetworkMonitorScreen(
     dnsDomainInput: String,
     dnsResult: DnsLookupResult?,
     isResolvingDns: Boolean,
+    webSecurityTarget: String = "google.com",
+    webSecurityResult: WebSecurityResult? = null,
+    isCheckingWebSecurity: Boolean = false,
     speedTestState: SpeedTestState,
     tracerouteTarget: String,
     tracerouteHops: List<TracerouteHop>,
@@ -86,6 +97,8 @@ fun NetworkMonitorScreen(
     onRunPortScan: () -> Unit,
     onDnsDomainChange: (String) -> Unit,
     onRunDnsLookup: () -> Unit,
+    onWebSecurityTargetChange: (String) -> Unit = {},
+    onRunWebSecurityCheck: () -> Unit = {},
     onToggleSpeedTest: () -> Unit,
     onTracerouteTargetChange: (String) -> Unit,
     onToggleTraceroute: () -> Unit,
@@ -97,7 +110,7 @@ fun NetworkMonitorScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(3) }
-    val tabs = listOf("Ping", "Quét Port", "DNS / DDNS", "Tốc độ & WoL")
+    val tabs = listOf("Ping", "Quét Port", "DNS & SSL", "Tốc độ & WoL")
 
     androidx.compose.runtime.LaunchedEffect(requestedTab) {
         if (requestedTab != null && requestedTab in tabs.indices) {
@@ -254,6 +267,51 @@ fun NetworkMonitorScreen(
                                     accent = lossColor,
                                     modifier = Modifier.weight(1f)
                                 )
+                            }
+                            val quality = PingQualityEvaluator.evaluate(
+                                avgMs = pingState.avgMs,
+                                jitterMs = pingState.jitterMs,
+                                lossPercent = pingState.packetLossPercent,
+                                sampleCount = pingState.samples.size
+                            )
+                            val qualityAccent = when (quality.level) {
+                                PingQualityLevel.EXCELLENT -> EmeraldOk
+                                PingQualityLevel.GOOD -> AmberWarn
+                                PingQualityLevel.POOR -> CoralError
+                                PingQualityLevel.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Surface(
+                                color = qualityAccent.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, qualityAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    .testTag("ping_quality_badge")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (quality.level == PingQualityLevel.POOR) Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = qualityAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = quality.titleVi,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = qualityAccent
+                                        )
+                                        Text(
+                                            text = quality.detailVi,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -477,6 +535,143 @@ fun NetworkMonitorScreen(
                                                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily),
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                                 )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                                .testTag("web_security_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Kiểm tra SSL/TLS & Header bảo mật",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = "Kiểm tra hạn chứng chỉ HTTPS, phiên bản TLS và các header HSTS / CSP / X-Frame.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = webSecurityTarget,
+                                    onValueChange = onWebSecurityTargetChange,
+                                    label = { Text("Tên miền / URL HTTPS") },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("web_security_target_input")
+                                )
+
+                                Button(
+                                    onClick = onRunWebSecurityCheck,
+                                    enabled = !isCheckingWebSecurity,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("run_web_security_check_button")
+                                ) {
+                                    if (isCheckingWebSecurity) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (isCheckingWebSecurity) "Đang kiểm tra SSL..." else "Kiểm tra SSL & Header")
+                                }
+
+                                webSecurityResult?.let { sec ->
+                                    if (sec.error != null) {
+                                        Text(
+                                            text = sec.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CoralError
+                                        )
+                                    } else {
+                                        val daysColor = when {
+                                            (sec.certDaysRemaining ?: 0L) > 30L -> EmeraldOk
+                                            (sec.certDaysRemaining ?: 0L) > 7L -> AmberWarn
+                                            else -> CoralError
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MonospaceMetricTile(
+                                                label = "HTTP / TLS",
+                                                value = "${sec.httpCode ?: "--"} • ${sec.tlsVersion ?: "--"}",
+                                                accent = EmeraldOk,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            MonospaceMetricTile(
+                                                label = "Hạn chứng chỉ",
+                                                value = sec.certDaysRemaining?.let { "$it ngày" } ?: "--",
+                                                accent = daysColor,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        Text(
+                                            text = "Cấp cho: ${sec.certSubjectCn ?: "--"}\nNhà phát hành: ${sec.certIssuerCn ?: "--"}\nHết hạn: ${sec.certExpiresAt ?: "--"} • SHA-256: ${sec.certSha256Short ?: "--"}" +
+                                                (sec.serverHeader?.let { "\nServer: $it" } ?: ""),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Header bảo mật: ${sec.securityScore}/${sec.maxSecurityScore}",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            sec.headers.forEach { header ->
+                                                val badgeColor = if (header.isPresent) EmeraldOk else AmberWarn
+                                                Surface(
+                                                    color = badgeColor.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.border(
+                                                        1.dp,
+                                                        badgeColor.copy(alpha = 0.4f),
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                ) {
+                                                    Text(
+                                                        text = "${if (header.isPresent) "✓" else "✗"} ${header.name}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                        color = badgeColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

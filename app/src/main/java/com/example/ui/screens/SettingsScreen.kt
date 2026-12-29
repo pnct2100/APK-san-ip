@@ -80,9 +80,11 @@ fun SettingsScreen(
     githubRepo: String = "",
     githubToken: String = "",
     githubUpdateState: GitHubUpdateState = GitHubUpdateState(),
+    autoDownloadUpdate: Boolean = true,
     isCloudSyncConfigured: Boolean = false,
     userEmail: String? = null,
     onToggleTheme: () -> Unit,
+    onToggleAutoDownloadUpdate: (Boolean) -> Unit = {},
     onSignOut: () -> Unit = {},
     onGithubRepoChange: (String) -> Unit = {},
     onGithubTokenChange: (String) -> Unit = {},
@@ -96,6 +98,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val installedCertShort = remember(context) {
+        GitHubUpdateChecker.shortFingerprint(GitHubUpdateChecker.getInstalledCertSha256(context))
+    }
     var repoInput by remember { mutableStateOf(githubRepo) }
     var tokenInput by remember { mutableStateOf(githubToken) }
     var showToken by remember { mutableStateOf(false) }
@@ -282,6 +287,57 @@ fun SettingsScreen(
                         }
                     }
 
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("installed_cert_fingerprint_chip")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = "Chữ ký bản đang cài (SHA-256):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = installedCertShort,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tự động tải APK khi có bản mới",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = "Mở app tự kiểm tra, tải nền & gọi trình cài đặt",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = autoDownloadUpdate,
+                            onCheckedChange = onToggleAutoDownloadUpdate,
+                            modifier = Modifier.testTag("auto_download_update_switch")
+                        )
+                    }
+
                     OutlinedTextField(
                         value = repoInput,
                         onValueChange = {
@@ -424,13 +480,15 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                val installedShort = GitHubUpdateChecker.shortFingerprint(githubUpdateState.installedCertSha256)
+                                val apkShort = GitHubUpdateChecker.shortFingerprint(githubUpdateState.apkCertSha256)
                                 Text(
-                                    text = "Khác chữ ký số — cách chuyển sang bản GitHub:",
+                                    text = "Khác chữ ký số ($installedShort ≠ $apkShort):",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AmberWarn
                                 )
                                 Text(
-                                    text = "1. Bấm 'Tải từ trình duyệt' để lưu APK vào thư mục Tải xuống.\n2. Gỡ app LTP TechNet cũ rồi mở file APK vừa tải.\n3. Cố định secret DEBUG_KEYSTORE_BASE64 để các bản sau tự cài đè.",
+                                    text = "1. Bấm 'Tải từ trình duyệt' để lưu APK vào thư mục Tải xuống.\n2. Gỡ app LTP TechNet cũ đúng 1 lần rồi mở APK vừa tải.\n3. Khi chữ ký trên Release khớp với dòng 'Chữ ký bản đang cài' ở trên, các bản sau sẽ tự cài đè.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }

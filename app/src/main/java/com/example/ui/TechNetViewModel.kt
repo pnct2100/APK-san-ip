@@ -18,6 +18,8 @@ import com.example.data.SubnetCalculator
 import com.example.data.TracerouteEngine
 import com.example.data.TracerouteHop
 import com.example.data.WakeOnLan
+import com.example.data.WebSecurityChecker
+import com.example.data.WebSecurityResult
 import com.example.data.WifiAnalyzerEngine
 import com.example.data.WolResult
 import com.example.model.ActiveNetworkInfo
@@ -120,6 +122,7 @@ class TechNetViewModel @JvmOverloads constructor(
     private val speedTestEngine = SpeedTestEngine()
     private val tracerouteEngine = TracerouteEngine()
     private val githubChecker = GitHubUpdateChecker()
+    private val webSecurityChecker = WebSecurityChecker()
 
     val isDarkTheme: StateFlow<Boolean> = prefsRepo.isDarkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
@@ -135,6 +138,9 @@ class TechNetViewModel @JvmOverloads constructor(
 
     val githubToken: StateFlow<String> = prefsRepo.githubToken
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val autoDownloadUpdate: StateFlow<Boolean> = prefsRepo.autoDownloadUpdate
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     private val _githubUpdateState = MutableStateFlow(GitHubUpdateState())
     val githubUpdateState: StateFlow<GitHubUpdateState> = _githubUpdateState.asStateFlow()
@@ -200,6 +206,16 @@ class TechNetViewModel @JvmOverloads constructor(
 
     private val _isResolvingDns = MutableStateFlow(false)
     val isResolvingDns: StateFlow<Boolean> = _isResolvingDns.asStateFlow()
+
+    // SSL/TLS & HTTP Header Inspector
+    private val _webSecurityTarget = MutableStateFlow("google.com")
+    val webSecurityTarget: StateFlow<String> = _webSecurityTarget.asStateFlow()
+
+    private val _webSecurityResult = MutableStateFlow<WebSecurityResult?>(null)
+    val webSecurityResult: StateFlow<WebSecurityResult?> = _webSecurityResult.asStateFlow()
+
+    private val _isCheckingWebSecurity = MutableStateFlow(false)
+    val isCheckingWebSecurity: StateFlow<Boolean> = _isCheckingWebSecurity.asStateFlow()
 
     // CCTV Config & Calculators
     private val _cctvConfig = MutableStateFlow(CctvConfigState())
@@ -273,10 +289,18 @@ class TechNetViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val savedRepo = runCatching { prefsRepo.githubRepo.first() }.getOrDefault("")
             val savedToken = runCatching { prefsRepo.githubToken.first() }.getOrDefault("")
+            val autoDownload = runCatching { prefsRepo.autoDownloadUpdate.first() }.getOrDefault(true)
             if (savedRepo.isNotBlank()) {
                 val res = githubChecker.checkLatestRelease(savedRepo, savedToken)
                 if (res.status == GitHubUpdateStatus.AVAILABLE || res.status == GitHubUpdateStatus.UP_TO_DATE) {
                     _githubUpdateState.value = res
+                    if (autoDownload &&
+                        res.status == GitHubUpdateStatus.AVAILABLE &&
+                        res.isDirectApkAsset &&
+                        !res.downloadUrl.isNullOrBlank()
+                    ) {
+                        downloadAndInstallGitHubUpdate()
+                    }
                 }
             }
         }
@@ -538,6 +562,20 @@ class TechNetViewModel @JvmOverloads constructor(
         }
     }
 
+    fun updateWebSecurityTarget(target: String) {
+        _webSecurityTarget.value = target
+    }
+
+    fun runWebSecurityCheck() {
+        val target = _webSecurityTarget.value.trim()
+        if (target.isBlank() || _isCheckingWebSecurity.value) return
+        viewModelScope.launch {
+            _isCheckingWebSecurity.value = true
+            _webSecurityResult.value = webSecurityChecker.inspect(target)
+            _isCheckingWebSecurity.value = false
+        }
+    }
+
     // CCTV RTSP Configurator
     fun selectCameraBrand(brand: CameraBrand) {
         _cctvConfig.update {
@@ -636,6 +674,12 @@ class TechNetViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setAutoDownloadUpdate(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setAutoDownloadUpdate(enabled)
+        }
+    }
+
     fun checkGitHubUpdate(overrideRepo: String? = null, overrideToken: String? = null) {
         val target = (overrideRepo ?: githubRepo.value).trim()
         val token = (overrideToken ?: githubToken.value).trim()
@@ -644,11 +688,20 @@ class TechNetViewModel @JvmOverloads constructor(
             viewModelScope.launch { prefsRepo.setGithubRepo(normalized) }
         }
         viewModelScope.launch {
+            val autoDownload = runCatching { prefsRepo.autoDownloadUpdate.first() }.getOrDefault(true)
             _githubUpdateState.value = GitHubUpdateState(
                 status = GitHubUpdateStatus.CHECKING,
                 message = "Đang kiểm tra bản phát hành mới trên GitHub..."
             )
-            _githubUpdateState.value = githubChecker.checkLatestRelease(target, token)
+            val res = githubChecker.checkLatestRelease(target, token)
+            _githubUpdateState.value = res
+            if (autoDownload &&
+                res.status == GitHubUpdateStatus.AVAILABLE &&
+                res.isDirectApkAsset &&
+                !res.downloadUrl.isNullOrBlank()
+            ) {
+                downloadAndInstallGitHubUpdate()
+            }
         }
     }
 
