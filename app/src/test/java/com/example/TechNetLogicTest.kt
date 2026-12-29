@@ -286,6 +286,15 @@ class TechNetLogicTest {
         assertTrue(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14)))
         assertFalse(GitHubUpdateChecker.isApkHeaderBytes("<!DOCTYPE html>".toByteArray()))
         assertFalse(GitHubUpdateChecker.isApkHeaderBytes(byteArrayOf(0x50, 0x4B)))
+
+        assertEquals(
+            "75:3A:EA:7C",
+            GitHubUpdateChecker.shortFingerprint("75:3A:EA:7C:4F:79:AD:69")
+        )
+        assertEquals("Không rõ", GitHubUpdateChecker.shortFingerprint(null))
+        val digestHex = GitHubUpdateChecker.sha256Hex("ltp-technet".toByteArray())
+        assertTrue(digestHex.contains(":"))
+        assertEquals(32, digestHex.split(':').size)
     }
 
     @Test

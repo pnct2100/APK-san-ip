@@ -699,12 +699,24 @@ class TechNetViewModel @JvmOverloads constructor(
             }
 
             result.onSuccess { apkFile ->
+                val appContext = getApplication<Application>()
+                val installedCert = GitHubUpdateChecker.getInstalledCertSha256(appContext)
+                val apkCert = GitHubUpdateChecker.getApkCertSha256(appContext, apkFile)
+                val mismatch = installedCert != null && apkCert != null && installedCert != apkCert
+                val msg = if (mismatch) {
+                    "Lệch chữ ký số giữa bản trên máy (${GitHubUpdateChecker.shortFingerprint(installedCert)}) và bản GitHub (${GitHubUpdateChecker.shortFingerprint(apkCert)}). Không thể cài đè trực tiếp — cần gỡ bản cũ 1 lần."
+                } else {
+                    "Đã tải xong ${current.latestTag ?: "bản mới"}. Bấm Cài đặt ngay để cập nhật."
+                }
                 _githubUpdateState.update {
                     it.copy(
                         status = GitHubUpdateStatus.READY_TO_INSTALL,
                         downloadProgress = 1f,
                         downloadedApkPath = apkFile.absolutePath,
-                        message = "Đã tải xong ${current.latestTag ?: "bản mới"}. Bấm Cài đặt ngay để cập nhật."
+                        signatureMismatch = mismatch,
+                        installedCertSha256 = installedCert,
+                        apkCertSha256 = apkCert,
+                        message = msg
                     )
                 }
             }.onFailure { err ->

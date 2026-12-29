@@ -28,6 +28,7 @@ jobs:
           distribution: "temurin"
 
       - name: Ensure debug keystore and optional Google Services config exist
+        id: signing
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -35,16 +36,31 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ] && [ ! -f app/google-services.json ]; then
             printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
+          SIGNING_SOURCE=""
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > debug.keystore
+            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > debug.keystore
+            SIGNING_SOURCE="GitHub Secret DEBUG_KEYSTORE_BASE64 (cố định)"
           elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d ' \t\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            SIGNING_SOURCE="File debug.keystore.base64 trong repo (cố định)"
           elif [ ! -f debug.keystore ]; then
+            echo "::warning title=Chưa cố định khóa ký APK::Không tìm thấy secret DEBUG_KEYSTORE_BASE64 hoặc file debug.keystore.base64. Đang tạo khóa ngẫu nhiên mới — bản APK này sẽ KHÔNG cài đè được bản cũ trên điện thoại!"
             keytool -genkey -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+            SIGNING_SOURCE="KHÓA NGẪU NHIÊN MỚI (sẽ lỗi lệch chữ ký khi cài đè!)"
+          else
+            SIGNING_SOURCE="File debug.keystore sẵn có"
           fi
+          SHA256=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//')
+          echo "source=$SIGNING_SOURCE" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256:-unknown}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Thông tin chữ ký APK"
+            echo "- **Nguồn khóa:** $SIGNING_SOURCE"
+            echo "- **SHA-256:** \`${SHA256:-unknown}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -97,16 +113,17 @@ jobs:
           body: |
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
-            **Tính năng mới (v1.07):**
-            - Cập nhật **logo chính thức LTP — LONG THIÊN PHÁT** (biểu tượng ứng dụng, màn hình đăng nhập, banner Quét LAN, biên bản Bàn giao & nội dung chia sẻ).
-            - Thêm tab **Sụt áp & DORI** (Công cụ Camera & Tool):
-              - **Tính sụt áp dây dài** (`12V DC`, `24V DC`, `PoE 48V`) theo chiều dài, công suất IR và loại cáp (`CAT5e/CAT6 Đồng`, `CCA`, `2×0.75mm²`, `2×1.5mm²`).
-              - **Ống kính, Góc nhìn (FOV) & chuẩn DORI** (EN 62676-4) tính khoảng cách tối đa Detect / Observe / Recognize / Identify.
-              - **Tính Ắc quy dự phòng & UPS** cho đầu ghi NVR, Switch PoE hoặc tủ báo cháy (chế độ UPS 220V AC hoặc nguồn DC trực tiếp).
-            - Thêm **cảnh báo bất thường mạng LAN** tự động (trùng MAC / xung đột IP, thiết bị APIPA `169.254.x.x`, thiết bị khác dải mạng).
+            **Sửa lỗi & cải tiến (v1.08):**
+            - Căn lại lề trắng cho **biểu tượng ứng dụng LTP** để không bị cắt nét vòng cung xanh/vàng trên màn hình chính và trình cài đặt.
+            - Thêm **kiểm tra chữ ký số SHA-256 trước khi cài đặt**: báo rõ nếu lệch chữ ký với bản trên máy và hướng dẫn tải từ trình duyệt trước khi gỡ app cũ.
+            - Ghi rõ **nguồn khóa ký & mã SHA-256** ngay trong GitHub Actions và mô tả Release.
 
-            **Từ v1.06:**
-            - Hỗ trợ cập nhật trực tiếp từ kho GitHub Private bằng Token tùy chọn & cải thiện thông báo lỗi.
+            **Từ v1.07:**
+            - Cập nhật logo chính thức **LTP — LONG THIÊN PHÁT**, tab **Sụt áp & DORI** (sụt áp dây dài, FOV/DORI, ắc quy dự phòng/UPS) và cảnh báo bất thường mạng LAN.
+
+            **Thông tin chữ ký số APK:**
+            - Nguồn khóa: `${{ steps.signing.outputs.source }}`
+            - SHA-256: `${{ steps.signing.outputs.sha256 }}`
 
             Tải file `.apk` bên dưới về điện thoại Android và mở để cài đè cập nhật.
           files: release-artifacts/LTP-TechNet-v${{ steps.version.outputs.name }}.apk

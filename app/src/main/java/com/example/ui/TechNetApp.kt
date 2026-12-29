@@ -324,17 +324,25 @@ private fun AuthenticatedTechNetShell(
 
             GitHubUpdateStatus.READY_TO_INSTALL -> {
                 val apkPath = githubUpdateState.downloadedApkPath
-                if (!apkPath.isNullOrBlank() && autoLaunchedApkPath != apkPath) {
-                    autoLaunchedApkPath = apkPath
-                    viewModel.installDownloadedGitHubApk()
-                }
-                val res = snackbarHostState.showSnackbar(
-                    message = "Đã tải xong bản ${githubUpdateState.latestTag ?: "mới"}.",
-                    actionLabel = "Cài đặt",
-                    duration = SnackbarDuration.Long
-                )
-                if (res == SnackbarResult.ActionPerformed) {
-                    viewModel.installDownloadedGitHubApk()
+                if (githubUpdateState.signatureMismatch) {
+                    snackbarHostState.showSnackbar(
+                        message = "Bản mới lệch chữ ký số — xem hướng dẫn trong mục Bàn giao.",
+                        duration = SnackbarDuration.Long
+                    )
+                    navigateTopLevel(ChecklistRoute)
+                } else {
+                    if (!apkPath.isNullOrBlank() && autoLaunchedApkPath != apkPath) {
+                        autoLaunchedApkPath = apkPath
+                        viewModel.installDownloadedGitHubApk()
+                    }
+                    val res = snackbarHostState.showSnackbar(
+                        message = "Đã tải xong bản ${githubUpdateState.latestTag ?: "mới"}.",
+                        actionLabel = "Cài đặt",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        viewModel.installDownloadedGitHubApk()
+                    }
                 }
             }
 

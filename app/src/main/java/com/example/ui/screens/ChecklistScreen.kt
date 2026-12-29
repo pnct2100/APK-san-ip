@@ -89,6 +89,7 @@ import com.example.model.DeviceCategory
 import com.example.model.DiscoveredDevice
 import com.example.model.SiteRecord
 import com.example.ui.SiteRecordsUiState
+import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldOk
 import java.text.SimpleDateFormat
@@ -751,24 +752,71 @@ fun ChecklistScreen(
                                 }
 
                                 GitHubUpdateStatus.READY_TO_INSTALL -> {
-                                    Button(
-                                        onClick = onInstallGithubApk,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("install_github_apk_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SystemUpdate,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Cài đặt ngay")
+                                    if (githubUpdateState.signatureMismatch) {
+                                        val releaseUrl = githubUpdateState.releasePageUrl ?: githubUpdateState.downloadUrl
+                                        if (!releaseUrl.isNullOrBlank()) {
+                                            Button(
+                                                onClick = { GitHubUpdateChecker.openDownloadUrl(context, releaseUrl) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("open_release_signature_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Tải từ trình duyệt")
+                                            }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = onInstallGithubApk,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("install_github_apk_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SystemUpdate,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Cài đặt ngay")
+                                        }
                                     }
                                 }
 
                                 else -> Unit
+                            }
+                        }
+                    }
+
+                    if (githubUpdateState.signatureMismatch) {
+                        Surface(
+                            color = AmberWarn.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AmberWarn.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .testTag("github_signature_mismatch_banner")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Khác chữ ký số — cách chuyển sang bản GitHub:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AmberWarn
+                                )
+                                Text(
+                                    text = "1. Bấm 'Tải từ trình duyệt' để lưu file APK vào thư mục Tải xuống (vì gỡ app sẽ xóa file tải tạm trong app).\n2. Gỡ cài đặt app LTP TechNet cũ trên máy rồi mở file APK vừa tải.\n3. Để các bản sau cài đè tự động, hãy thêm secret DEBUG_KEYSTORE_BASE64 vào GitHub Actions.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         }
                     }

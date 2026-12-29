@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,6 +19,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 enum class GitHubUpdateStatus {
@@ -43,6 +45,9 @@ data class GitHubUpdateState(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val downloadedApkPath: String? = null,
+    val signatureMismatch: Boolean = false,
+    val installedCertSha256: String? = null,
+    val apkCertSha256: String? = null,
     val message: String = "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
 )
 
@@ -413,6 +418,48 @@ class GitHubUpdateChecker {
                     Toast.LENGTH_LONG
                 ).show()
             }.getOrDefault(false)
+        }
+
+        @Suppress("DEPRECATION")
+        fun getInstalledCertSha256(context: Context): String? = runCatching {
+            val pm = context.packageManager
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            }
+            val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+            } else {
+                pkgInfo.signatures?.firstOrNull()?.toByteArray()
+            } ?: return@runCatching null
+            sha256Hex(certBytes)
+        }.getOrNull()
+
+        @Suppress("DEPRECATION")
+        fun getApkCertSha256(context: Context, apkFile: File): String? = runCatching {
+            val pm = context.packageManager
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+            } ?: return@runCatching null
+            val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+            } else {
+                pkgInfo.signatures?.firstOrNull()?.toByteArray()
+            } ?: return@runCatching null
+            sha256Hex(certBytes)
+        }.getOrNull()
+
+        fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString(":") { "%02X".format(it) }
+        }
+
+        fun shortFingerprint(sha256: String?): String {
+            if (sha256.isNullOrBlank()) return "Không rõ"
+            return sha256.split(':').take(4).joinToString(":")
         }
 
         fun openDownloadUrl(context: Context, url: String) {
