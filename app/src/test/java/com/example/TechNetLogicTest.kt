@@ -7,6 +7,8 @@ import com.example.data.DeviceBrandRegistry
 import com.example.data.DoriResolution
 import com.example.data.DoriTier
 import com.example.data.GitHubUpdateChecker
+import com.example.data.HikActivationStatus
+import com.example.data.HikvisionActivationEngine
 import com.example.data.LanAnomalyDetector
 import com.example.data.LanScannerEngine
 import com.example.data.LensDoriCalculator
@@ -506,5 +508,81 @@ class TechNetLogicTest {
         }
         assertEquals(4, headers.size)
         assertEquals(2, headers.count { it.isPresent })
+    }
+
+    @Test
+    fun hikvisionActivation_validatesPasswordPolicyAndGeneratesStrongPasswords() {
+        assertFalse(HikvisionActivationEngine.validateHikPassword("1234567").isValid)
+        assertFalse(HikvisionActivationEngine.validateHikPassword("Abc12345678901234").isValid)
+        assertFalse(HikvisionActivationEngine.validateHikPassword("admin12345").isValid)
+        assertFalse(HikvisionActivationEngine.validateHikPassword("12345678").isValid)
+        assertFalse(HikvisionActivationEngine.validateHikPassword("Abc 1234").isValid)
+
+        val valid2Class = HikvisionActivationEngine.validateHikPassword("Abcdef12")
+        assertTrue(valid2Class.isValid)
+        assertFalse(valid2Class.isStrong)
+
+        val strong = HikvisionActivationEngine.validateHikPassword("Ltp@2026Ab")
+        assertTrue(strong.isValid)
+        assertTrue(strong.isStrong)
+
+        repeat(5) {
+            val generated = HikvisionActivationEngine.generateStrongPassword()
+            assertTrue("Generated password failed validation: $generated", HikvisionActivationEngine.validateHikPassword(generated).isValid)
+            assertTrue(generated.length in 8..16)
+        }
+    }
+
+    @Test
+    fun hikvisionActivation_parsesSadpXmlActivateStatusIsapiAndCryptoHelpers() {
+        assertEquals(
+            HikActivationStatus.INACTIVE,
+            HikvisionActivationEngine.parseActivateStatusXml("<ActivateStatus><Activated>false</Activated></ActivateStatus>")
+        )
+        assertEquals(
+            HikActivationStatus.ACTIVE,
+            HikvisionActivationEngine.parseActivateStatusXml("<ActivateStatus><Activated>true</Activated></ActivateStatus>")
+        )
+        assertEquals(
+            HikActivationStatus.UNKNOWN,
+            HikvisionActivationEngine.parseActivateStatusXml("<Invalid/>")
+        )
+
+        val sadpXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ProbeMatch>
+              <DeviceDescription>DS-2CD1023G0E-I</DeviceDescription>
+              <DeviceSN>DS-2CD1023G0E-I20260101AAWR123456789</DeviceSN>
+              <MAC>44-19-b6-11-22-33</MAC>
+              <IPv4Address>192.168.1.64</IPv4Address>
+              <IPv4SubnetMask>255.255.255.0</IPv4SubnetMask>
+              <IPv4Gateway>192.168.1.1</IPv4Gateway>
+              <HttpPort>80</HttpPort>
+              <DHCP>false</DHCP>
+              <SoftwareVersion>V5.7.12</SoftwareVersion>
+              <Activated>false</Activated>
+            </ProbeMatch>
+        """.trimIndent()
+        val dev = HikvisionActivationEngine.parseSadpProbeMatchXml(sadpXml)
+        assertNotNull(dev)
+        assertEquals("192.168.1.64", dev!!.ip)
+        assertEquals(80, dev.port)
+        assertEquals("44-19-B6-11-22-33", dev.mac)
+        assertEquals("DS-2CD1023G0E-I", dev.deviceDescription)
+        assertFalse(dev.isActivated)
+        assertEquals("V5.7.12", dev.softwareVersion)
+
+        assertTrue(HikvisionActivationEngine.parseIsapiResponseStatus("<ResponseStatus><statusCode>1</statusCode><statusString>OK</statusString></ResponseStatus>"))
+        assertTrue(HikvisionActivationEngine.parseIsapiResponseStatus("<ResponseStatus><statusValue>0</statusValue></ResponseStatus>"))
+        assertFalse(HikvisionActivationEngine.parseIsapiResponseStatus("<ResponseStatus><statusCode>4</statusCode><statusString>Invalid Operation</statusString></ResponseStatus>"))
+
+        val sample = byteArrayOf(0x00, 0x01, 0x02, 0x03)
+        assertArrayEquals(byteArrayOf(0x01, 0x02, 0x03), HikvisionActivationEngine.stripToExactLength(sample, 3))
+        assertArrayEquals(byteArrayOf(0x00, 0x00, 0x01, 0x02, 0x03), HikvisionActivationEngine.stripToExactLength(byteArrayOf(0x01, 0x02, 0x03), 5))
+        assertEquals(16, HikvisionActivationEngine.zeroPad16("hello".toByteArray()).size)
+        assertArrayEquals(sample, HikvisionActivationEngine.decodeHex(HikvisionActivationEngine.encodeHex(sample)))
+
+        val rawBytes = "LTP-Hikvision-Activate-Test-2026".toByteArray(Charsets.UTF_8)
+        assertArrayEquals(rawBytes, HikvisionActivationEngine.base64Decode(HikvisionActivationEngine.base64Encode(rawBytes)))
     }
 }

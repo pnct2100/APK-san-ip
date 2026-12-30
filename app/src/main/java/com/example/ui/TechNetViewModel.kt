@@ -7,6 +7,10 @@ import com.example.data.FieldPreferencesRepository
 import com.example.data.GitHubUpdateChecker
 import com.example.data.GitHubUpdateState
 import com.example.data.GitHubUpdateStatus
+import com.example.data.HikActivationState
+import com.example.data.HikActivationStatus
+import com.example.data.HikSadpDevice
+import com.example.data.HikvisionActivationEngine
 import com.example.data.LanScannerEngine
 import com.example.data.NetworkMonitorEngine
 import com.example.data.OnvifQuickConfigEngine
@@ -123,6 +127,7 @@ class TechNetViewModel @JvmOverloads constructor(
     private val tracerouteEngine = TracerouteEngine()
     private val githubChecker = GitHubUpdateChecker()
     private val webSecurityChecker = WebSecurityChecker()
+    private val hikActivationEngine = HikvisionActivationEngine(application) { lanEngine.findLanNetwork() }
 
     val isDarkTheme: StateFlow<Boolean> = prefsRepo.isDarkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
@@ -259,6 +264,10 @@ class TechNetViewModel @JvmOverloads constructor(
     // Quick Camera / NVR ONVIF Configuration
     private val _quickConfigState = MutableStateFlow(QuickConfigState())
     val quickConfigState: StateFlow<QuickConfigState> = _quickConfigState.asStateFlow()
+
+    // Hikvision Default Camera / NVR Activation
+    private val _hikActivationState = MutableStateFlow(HikActivationState())
+    val hikActivationState: StateFlow<HikActivationState> = _hikActivationState.asStateFlow()
 
     private val _requestedCameraTab = MutableStateFlow<Int?>(null)
     val requestedCameraTab: StateFlow<Int?> = _requestedCameraTab.asStateFlow()
@@ -1098,6 +1107,107 @@ class TechNetViewModel @JvmOverloads constructor(
             )
             _quickConfigState.update { it.copy(isBusy = false, lastResult = result) }
         }
+    }
+
+    // Hikvision Default Camera / NVR Activation Actions
+    fun updateHikActivation(transform: (HikActivationState) -> HikActivationState) {
+        _hikActivationState.update(transform)
+    }
+
+    fun scanHikSadpDevices() {
+        if (_hikActivationState.value.isScanningSadp) return
+        viewModelScope.launch {
+            _hikActivationState.update {
+                it.copy(
+                    isScanningSadp = true,
+                    sadpMessage = "Đang gửi gói dò SADP UDP 37020 trong mạng LAN..."
+                )
+            }
+            val found = hikActivationEngine.discoverSadpDevices()
+            val msg = if (found.isEmpty()) {
+                "Không thấy thiết bị Hikvision phản hồi SADP. Hãy đảm bảo điện thoại nối cùng WiFi/Switch với Camera/NVR hoặc nhập IP mặc định 192.168.1.64."
+            } else {
+                val inactiveCount = found.count { !it.isActivated }
+                "Tìm thấy ${found.size} thiết bị Hikvision ($inactiveCount chưa kích hoạt). Chạm để chọn."
+            }
+            _hikActivationState.update {
+                it.copy(
+                    isScanningSadp = false,
+                    sadpDevices = found,
+                    sadpMessage = msg
+                )
+            }
+        }
+    }
+
+    fun selectHikSadpDevice(device: HikSadpDevice) {
+        _hikActivationState.update {
+            it.copy(
+                ip = device.ip,
+                port = device.port.toString(),
+                checkedStatus = if (device.isActivated) HikActivationStatus.ACTIVE else HikActivationStatus.INACTIVE,
+                lastResult = null
+            )
+        }
+    }
+
+    fun checkHikActivationStatus() {
+        val st = _hikActivationState.value
+        if (st.isBusy) return
+        val portNum = st.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _hikActivationState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = hikActivationEngine.checkActivationStatus(st.ip, portNum)
+            _hikActivationState.update {
+                it.copy(
+                    isBusy = false,
+                    checkedStatus = result.status,
+                    lastResult = result
+                )
+            }
+        }
+    }
+
+    fun generateStrongHikPassword() {
+        val generated = HikvisionActivationEngine.generateStrongPassword()
+        _hikActivationState.update {
+            it.copy(newPassword = generated, confirmPassword = generated)
+        }
+    }
+
+    fun activateHikDevice() {
+        val st = _hikActivationState.value
+        if (st.isBusy) return
+        val portNum = st.port.toIntOrNull() ?: 80
+        viewModelScope.launch {
+            _hikActivationState.update { it.copy(isBusy = true, lastResult = null) }
+            val result = hikActivationEngine.activateDevice(st.ip, portNum, st.newPassword)
+            _hikActivationState.update {
+                it.copy(
+                    isBusy = false,
+                    checkedStatus = result.status.takeIf { s -> s != HikActivationStatus.UNKNOWN } ?: it.checkedStatus,
+                    lastResult = result
+                )
+            }
+        }
+    }
+
+    fun openQuickConfigFromHikActivation() {
+        val st = _hikActivationState.value
+        val net = _networkInfo.value
+        _quickConfigState.update { cur ->
+            cur.copy(
+                ip = st.ip.trim(),
+                port = st.port.trim().ifBlank { "80" },
+                username = "admin",
+                password = st.newPassword,
+                staticIp = st.ip.trim(),
+                gatewayIp = net.gatewayIp.takeIf { it != "--" } ?: cur.gatewayIp,
+                dnsIp = net.dnsServers.firstOrNull() ?: cur.dnsIp,
+                lastResult = null
+            )
+        }
+        _requestedCameraTab.value = 4
     }
 
     override fun onCleared() {

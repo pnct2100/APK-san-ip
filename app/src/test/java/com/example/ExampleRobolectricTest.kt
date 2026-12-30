@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.HikActivationState
+import com.example.data.HikvisionActivationEngine
 import com.example.data.NetworkMonitorEngine
 import com.example.data.OnvifQuickConfigEngine
 import com.example.data.QuickConfigState
@@ -24,6 +26,7 @@ import com.example.data.SpeedTestState
 import com.example.data.WakeOnLan
 import com.example.model.ActiveNetworkInfo
 import com.example.ui.TechNetViewModel
+import com.example.ui.screens.HikvisionActivationTab
 import com.example.ui.screens.QuickConfigTab
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpeedAndTracerouteTab
@@ -232,5 +235,53 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("quick_ntp_input").performScrollTo().assertIsDisplayed()
     composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("quick_apply_ip_button"))
     composeTestRule.onNodeWithTag("quick_apply_ip_button").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun `hikvisionActivationTab generates strong password and enables activate button`() {
+    composeTestRule.setContent {
+      TechNetTheme(darkTheme = true) {
+        var state by remember { mutableStateOf(HikActivationState()) }
+        HikvisionActivationTab(
+          state = state,
+          onUpdateState = { transform -> state = transform(state) },
+          onScanSadp = {},
+          onSelectSadpDevice = {},
+          onCheckStatus = {},
+          onGenerateStrongPassword = {
+            val pw = HikvisionActivationEngine.generateStrongPassword()
+            state = state.copy(newPassword = pw, confirmPassword = pw)
+          },
+          onActivateDevice = {},
+          onOpenQuickConfig = {}
+        )
+      }
+    }
+
+    val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    composeTestRule.onNodeWithTag("hik_scan_sadp_button").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("hik_check_status_button"))
+    composeTestRule.onNodeWithTag("hik_check_status_button").assertIsDisplayed()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("hik_generate_password_button"))
+    composeTestRule.onNodeWithTag("hik_generate_password_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(verticalList).performScrollToNode(hasTestTag("hik_activate_button"))
+    composeTestRule.onNodeWithTag("hik_activate_button").assertIsDisplayed()
+  }
+
+  @Test
+  fun `hikvisionActivationEngine rejects invalid ip port and weak password`() = runTest {
+    val engine = HikvisionActivationEngine()
+    val badIp = engine.checkActivationStatus("999.1.1.1", 80)
+    assertFalse(badIp.success)
+    assertTrue(badIp.message.contains("IP"))
+
+    val badPort = engine.checkActivationStatus("192.168.1.64", 70000)
+    assertFalse(badPort.success)
+    assertTrue(badPort.message.contains("65535"))
+
+    val weakPw = engine.activateDevice("192.168.1.64", 80, "admin123")
+    assertFalse(weakPw.success)
+    assertTrue(weakPw.message.contains("Hikvision"))
   }
 }

@@ -228,6 +228,7 @@ private fun AuthenticatedTechNetShell(
     val wolBroadcastInput by viewModel.wolBroadcastInput.collectAsStateWithLifecycle()
     val wolResult by viewModel.wolResult.collectAsStateWithLifecycle()
     val quickConfigState by viewModel.quickConfigState.collectAsStateWithLifecycle()
+    val hikActivationState by viewModel.hikActivationState.collectAsStateWithLifecycle()
     val requestedCameraTab by viewModel.requestedCameraTab.collectAsStateWithLifecycle()
     val requestedMonitorTab by viewModel.requestedMonitorTab.collectAsStateWithLifecycle()
 
@@ -537,7 +538,15 @@ private fun AuthenticatedTechNetShell(
                                 onApplyQuickConfigNetwork = viewModel::applyQuickConfigNetwork,
                                 onFillQuickConfigNetwork = viewModel::fillQuickConfigFromCurrentNetwork,
                                 onSuggestQuickConfigFreeIp = viewModel::suggestFreeIpForQuickConfig,
-                                onRebootQuickConfigDevice = viewModel::rebootQuickConfigDevice
+                                onRebootQuickConfigDevice = viewModel::rebootQuickConfigDevice,
+                                hikActivationState = hikActivationState,
+                                onUpdateHikActivation = viewModel::updateHikActivation,
+                                onScanHikSadp = viewModel::scanHikSadpDevices,
+                                onSelectHikSadpDevice = viewModel::selectHikSadpDevice,
+                                onCheckHikStatus = viewModel::checkHikActivationStatus,
+                                onGenerateHikPassword = viewModel::generateStrongHikPassword,
+                                onActivateHikDevice = viewModel::activateHikDevice,
+                                onOpenQuickConfigFromHik = viewModel::openQuickConfigFromHikActivation
                             )
                         }
 

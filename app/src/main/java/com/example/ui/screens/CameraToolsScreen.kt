@@ -54,6 +54,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.HikActivationState
+import com.example.data.HikSadpDevice
 import com.example.data.NetworkMonitorEngine
 import com.example.data.QuickConfigState
 import com.example.model.ActiveNetworkInfo
@@ -107,11 +109,19 @@ fun CameraToolsScreen(
     onFillQuickConfigNetwork: () -> Unit = {},
     onSuggestQuickConfigFreeIp: () -> Unit = {},
     onRebootQuickConfigDevice: () -> Unit = {},
+    hikActivationState: HikActivationState = HikActivationState(),
+    onUpdateHikActivation: ((HikActivationState) -> HikActivationState) -> Unit = {},
+    onScanHikSadp: () -> Unit = {},
+    onSelectHikSadpDevice: (HikSadpDevice) -> Unit = {},
+    onCheckHikStatus: () -> Unit = {},
+    onGenerateHikPassword: () -> Unit = {},
+    onActivateHikDevice: () -> Unit = {},
+    onOpenQuickConfigFromHik: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp", "Cấu hình nhanh", "Sụt áp & DORI")
+    val tabs = listOf("Cài đặt RTSP", "Ổ cứng / PoE", "IP & Port Hãng", "Subnet & Cáp", "Cấu hình nhanh", "Sụt áp & DORI", "Kích hoạt Hik")
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null && requestedTab in tabs.indices) {
@@ -681,6 +691,19 @@ fun CameraToolsScreen(
 
             5 -> {
                 FieldCalculatorsTab()
+            }
+
+            6 -> {
+                HikvisionActivationTab(
+                    state = hikActivationState,
+                    onUpdateState = onUpdateHikActivation,
+                    onScanSadp = onScanHikSadp,
+                    onSelectSadpDevice = onSelectHikSadpDevice,
+                    onCheckStatus = onCheckHikStatus,
+                    onGenerateStrongPassword = onGenerateHikPassword,
+                    onActivateDevice = onActivateHikDevice,
+                    onOpenQuickConfig = onOpenQuickConfigFromHik
+                )
             }
         }
     }
