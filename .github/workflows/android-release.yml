@@ -114,6 +114,7 @@ jobs:
             Phiên bản **LTP TechNet ${{ steps.version.outputs.tag }}** (Build ${{ steps.version.outputs.code }}).
 
             **Tính năng mới (v1.10):**
+            - **Kích hoạt Camera / NVR Hikvision mặc định**: thêm tab **Kích hoạt Hik** trong mục **Camera** hỗ trợ dò SADP (UDP 37020), kiểm tra trạng thái kích hoạt `/SDK/activateStatus`, tạo mật khẩu mạnh chuẩn Hikvision và kích hoạt qua mã hóa RSA-1024 + AES-128.
             - **Tự động tải APK cập nhật**: thêm công tắc *Tự động tải APK khi có bản mới* (mặc định bật) trong mục **Cài đặt**, tự tải nền và mở trình cài đặt khi phát hiện bản mới cùng chữ ký.
             - **Hiển thị chữ ký bản đang cài (SHA-256)**: đối chiếu trực tiếp với mã SHA-256 của bản Release ngay trong **Cài đặt** để tránh nhầm khóa ký.
             - **Đo tốc độ Tải lên (Upload Mbps)**: đo thực tế cả Download (4 MB) & Upload (2 MB) kèm đánh giá khả năng đẩy luồng camera xem từ xa.
